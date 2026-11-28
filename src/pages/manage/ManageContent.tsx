@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { isMessageContent } from "@/api/messageDraw";
 import { MessageManagement } from "@/components/message/MessageManagement";
+import { InvitationCodeList, InvitationCodeFormCard, type InvitationCodeFormState } from "@/components/manage/InvitationCodeList";
 import ManageLayout from "@/components/manage/ManageLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -70,13 +71,6 @@ interface RequestState<Key> {
 }
 
 // ── Local form types ────────────────────────────────────────────────────────
-
-interface InvitationCodeFormState {
-  code: string;
-  name: string;
-  allowedDrawCount: string;
-  active: boolean;
-}
 
 const emptyCodeForm = (): InvitationCodeFormState => ({
   code: "", name: "", allowedDrawCount: "", active: true,
@@ -326,82 +320,6 @@ const RewardFormCard: React.FC<{
             <X className="h-3.5 w-3.5" /> 취소
           </Button>
         </div>
-      </div>
-    </CardContent>
-  </Card>
-);
-
-// ── InvitationCodeFormCard ──────────────────────────────────────────────────
-
-const InvitationCodeFormCard: React.FC<{
-  title: string;
-  form: InvitationCodeFormState;
-  onChange: (f: InvitationCodeFormState) => void;
-  onSave: () => void;
-  onCancel: () => void;
-  saving?: boolean;
-  error?: string | null;
-  isEdit?: boolean;
-}> = ({ title, form, onChange, onSave, onCancel, saving, error, isEdit }) => (
-  <Card className="border border-primary/30 bg-muted/20">
-    <CardContent className="p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold text-foreground">{title}</p>
-        {isEdit && (
-          <StateToggleButton
-            checked={form.active}
-            onCheckedChange={(v) => onChange({ ...form, active: v })}
-            checkedLabel="활성화"
-            uncheckedLabel="비활성화"
-            className="h-7"
-          />
-        )}
-      </div>
-      {!isEdit && (
-        <div className="space-y-1.5">
-          <Label className="text-sm">코드</Label>
-          <Input 
-            className="font-mono" 
-            placeholder="예: LUCKY-001" 
-            value={form.code} 
-            onChange={(e) => {
-              const value = e.target.value;
-              // 대문자, 소문자, 숫자, 하이픈(-), 언더스코어(_)만 허용
-              const filteredValue = value.replace(/[^A-Za-z0-9-_]/g, "");
-              onChange({ ...form, code: filteredValue });
-            }} 
-          />
-        </div>
-      )}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5">
-          <Label className="text-sm">참여자 이름</Label>
-          <Input placeholder="참여자 이름" value={form.name} onChange={(e) => onChange({ ...form, name: e.target.value })} />
-        </div>
-        <div className="space-y-1.5">
-          <Label className="text-sm">허용 횟수</Label>
-          <Input
-            type="number"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            placeholder="1"
-            value={form.allowedDrawCount}
-            onChange={(e) => {
-              const value = e.target.value;
-              if (!isDigitsOnly(value)) return;
-              onChange({ ...form, allowedDrawCount: value });
-            }}
-          />
-        </div>
-      </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      <div className="flex gap-2 pt-1 justify-end">
-        <Button size="sm" className="gap-1" onClick={onSave} disabled={saving}>
-          <Check className="h-3.5 w-3.5" /> {saving ? "저장 중..." : "저장"}
-        </Button>
-        <Button size="sm" variant="outline" className="gap-1" onClick={onCancel} disabled={saving}>
-          <X className="h-3.5 w-3.5" /> 취소
-        </Button>
       </div>
     </CardContent>
   </Card>
@@ -1226,103 +1144,48 @@ const RewardManagement: React.FC = () => {
 
         {/* ── Codes ── */}
         <TabsContent value="codes">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-base">추첨 코드 목록</CardTitle>
-              {!showAddCodeForm && (
-                <Button size="sm" variant="outline" className="gap-1" onClick={() => { setShowAddCodeForm(true); setAddCodeForm({ ...emptyCodeForm(), code: generateCode() }); setAddCodeError(null); }}>
-                  <Plus className="h-3.5 w-3.5" /> 추가
-                </Button>
-              )}
-            </CardHeader>
-            <CardContent className="space-y-3 pt-2">
-              {showAddCodeForm && (
-                <InvitationCodeFormCard
-                  title="새 추첨 코드 추가"
-                  form={addCodeForm}
-                  onChange={setAddCodeForm}
-                  onSave={handleAddCode}
-                  onCancel={() => { setShowAddCodeForm(false); setAddCodeError(null); }}
-                  saving={addingCode}
-                  error={addCodeError}
-                />
-              )}
-              {inviteCodesLoading && (
-                <p className="text-center text-muted-foreground py-6 text-sm">불러오는 중...</p>
-              )}
-              {!inviteCodesLoading && inviteCodesError && (
-                <p className="text-center text-destructive py-6 text-sm">{inviteCodesError}</p>
-              )}
-              {!inviteCodesLoading && !inviteCodesError && (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[600px] text-sm">
-                    <thead>
-                      <tr className="border-b text-left text-muted-foreground">
-                        <th className="px-5 py-2">코드</th>
-                        <th className="px-5 py-2">이름</th>
-                        <th className="px-5 py-2 text-center">허용/사용</th>
-                        <th className="px-5 py-2 text-center">남은 횟수</th>
-                        <th className="px-5 py-2 text-center">활성</th>
-                        <th className="px-5 py-2" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {inviteCodes.length === 0 && (
-                        <tr>
-                          <td colSpan={6} className="px-5 py-6 text-center text-muted-foreground">등록된 추첨 코드가 없습니다</td>
-                        </tr>
-                      )}
-                      {inviteCodes.map((c) =>
-                        editingCodeId === c.id ? (
-                          <tr key={c.id}>
-                            <td colSpan={6} className="px-3 py-2">
-                              <InvitationCodeFormCard
-                                title="추첨 코드 수정"
-                                form={editCodeForm}
-                                onChange={setEditCodeForm}
-                                onSave={handleUpdateCode}
-                                onCancel={() => { setEditingCodeId(null); setEditCodeError(null); }}
-                                saving={editingCode}
-                                error={editCodeError}
-                                isEdit
-                              />
-                            </td>
-                          </tr>
-                        ) : (
-                          <tr key={c.id} className="border-b last:border-0">
-                            <td className="px-5 py-2.5 font-mono text-xs text-foreground">{c.code}</td>
-                            <td className="px-5 py-2.5 text-foreground">{c.name || "—"}</td>
-                            <td className="px-5 py-2.5 text-center text-muted-foreground">
-                              {c.allowedDrawCount} / {c.usedDrawCount}
-                            </td>
-                            <td className="px-5 py-2.5 text-center">
-                              <Badge variant={c.remainingCount > 0 ? "default" : "secondary"}>{c.remainingCount}</Badge>
-                            </td>
-                            <td className="px-5 py-2.5 text-center">
-                              <Badge variant={c.active ? "default" : "secondary"}>{c.active ? "활성" : "비활성"}</Badge>
-                            </td>
-                            <td className="px-3 py-2">
-                              <div className="flex gap-1 justify-end">
-                                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleCopyCodeLink(c.code, c.id)}>
-                                  {copiedCodeId === c.id ? <Check className="h-3.5 w-3.5 text-primary" /> : <Copy className="h-3.5 w-3.5" />}
-                                </Button>
-                                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => { setEditingCodeId(c.id); setEditCodeForm(fromApiCode(c)); setEditCodeError(null); }}>
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleDeleteCode(c.id)}>
-                                  <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                                </Button>
-                              </div>
-                            </td>
-                          </tr>
-                        )
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <InvitationCodeList
+            inviteCodes={inviteCodes}
+            inviteCodesLoading={inviteCodesLoading}
+            inviteCodesError={inviteCodesError}
+            editingCodeId={editingCodeId}
+            copiedCodeId={copiedCodeId}
+            onAdd={() => {
+              setShowAddCodeForm(true);
+              setAddCodeForm({ ...emptyCodeForm(), code: generateCode() });
+              setAddCodeError(null);
+            }}
+            onEdit={(code) => {
+              setEditingCodeId(code.id);
+              setEditCodeForm(fromApiCode(code));
+              setEditCodeError(null);
+            }}
+            onCopy={(code) => handleCopyCodeLink(code.code, code.id)}
+            onDelete={(code) => handleDeleteCode(code.id)}
+            addForm={showAddCodeForm && (
+              <InvitationCodeFormCard
+                title="새 추첨 코드 추가"
+                form={addCodeForm}
+                onChange={setAddCodeForm}
+                onSave={handleAddCode}
+                onCancel={() => { setShowAddCodeForm(false); setAddCodeError(null); }}
+                saving={addingCode}
+                error={addCodeError}
+              />
+            )}
+            editForm={
+              <InvitationCodeFormCard
+                title="추첨 코드 수정"
+                form={editCodeForm}
+                onChange={setEditCodeForm}
+                onSave={handleUpdateCode}
+                onCancel={() => { setEditingCodeId(null); setEditCodeError(null); }}
+                saving={editingCode}
+                error={editCodeError}
+                isEdit
+              />
+            }
+          />
         </TabsContent>
 
         {/* ── Results ── */}

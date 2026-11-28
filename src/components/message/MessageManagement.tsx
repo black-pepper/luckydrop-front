@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Link } from "react-router-dom";
 import { getMessageManagement } from "@/api/messageDraw";
 import { useMessageOwner } from "@/hooks/useMessageOwner";
+import { MessageCodes } from "./MessageCodes";
 import { DeleteMessage } from "./DeleteMessage";
 
 function Sharing({
@@ -92,6 +93,7 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
         >
           <TabsTrigger value="info">기본정보</TabsTrigger>
           <TabsTrigger value="draw">메시지 뽑기</TabsTrigger>
+          <TabsTrigger value="codes">코드</TabsTrigger>
           <TabsTrigger value="history">읽은 메시지</TabsTrigger>
           <TabsTrigger value="share">공유</TabsTrigger>
         </TabsList>
@@ -168,6 +170,9 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
               </section>
             )}
           </Card>
+        </TabsContent>
+        <TabsContent value="codes" forceMount className="data-[state=inactive]:hidden">
+          <MessageCodes box={box} contentCode={contentCode} refresh={refresh} />
         </TabsContent>
         <TabsContent value="history">
           <Card className="space-y-4 p-5">

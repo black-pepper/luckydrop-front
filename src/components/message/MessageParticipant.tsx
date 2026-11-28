@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import ContentStateCard from "@/components/draw/ContentStateCard";
 import { useState } from "react";
 import { MailCheck } from "lucide-react";
@@ -17,6 +17,7 @@ import { DeleteMessage } from "./DeleteMessage";
 
 export function MessageParticipant({ contentCode }: { contentCode: string }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
@@ -49,6 +50,7 @@ export function MessageParticipant({ contentCode }: { contentCode: string }) {
           endAt={box.event.end}
           loading={false}
           error={error}
+          initialValue={params.get("code") ?? ""}
           messageHint={hint}
           onSubmit={(raw) => {
             const invitation = raw.toUpperCase();

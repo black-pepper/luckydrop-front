@@ -1,5 +1,9 @@
 import type { ManageContentResponse } from "./types";
-import { messageFixtures, sampleContentCode } from "@/data/messageDrawFixtures";
+import {
+  messageFixtures,
+  sampleContentCode,
+  sampleInvitation,
+} from "@/data/messageDrawFixtures";
 import { generateCode } from "@/lib/utils";
 
 export interface MessageDetails {
@@ -15,12 +19,26 @@ interface Letter {
   opened: boolean;
   hidden: boolean;
 }
+interface Invitation {
+  code: string;
+  name: string;
+  active: boolean;
+  letterCode: string;
+}
+
+function newInvitation(
+  code: string,
+  letterCode = crypto.randomUUID().toString(),
+): Invitation {
+  return { code, name: "", active: true, letterCode };
+}
+
 interface Mailbox {
   event: MessageDetails;
   owner: string | null;
   canDelete: boolean;
   createdAt: string;
-  invitations: string[];
+  invitations: Invitation[];
   letters: Letter[];
   deleted: Set<string>;
 }
@@ -35,9 +53,13 @@ const boxes = new Map<string, Mailbox>(
         end: f.end,
       },
       owner: null,
-      invitations: f.invitations,
+      invitations: f.invitations.map((value, index) =>
+        newInvitation(value, "own-" + index),
+      ),
       canDelete: f.canDelete,
-      createdAt: new Date(Math.min(Date.now(), Date.parse(f.start))).toISOString(),
+      createdAt: new Date(
+        Math.min(Date.now(), Date.parse(f.start)),
+      ).toISOString(),
       deleted: new Set<string>(),
       letters: f.letters.map((body, i) => ({
         code: i === 1 ? "own-1" : "letter-" + i,
@@ -67,6 +89,7 @@ export function createMessageEvent(owner: string, event: MessageDetails) {
     createdAt: new Date().toISOString(),
     invitations: Array.from(
       new Set([generateCode(), generateCode(), generateCode()]),
+      (code) => newInvitation(code),
     ),
     letters: [],
     deleted: new Set(),
@@ -100,32 +123,50 @@ export function getMessageEntry(code: string) {
   return {
     event: box.event,
     phase: phase(box.event),
-    sampleCode: code === sampleContentCode ? box.invitations[0] : null,
+    sampleCode:
+      code === sampleContentCode &&
+      box.invitations.some(
+        (invite) => invite.code === sampleInvitation && invite.active,
+      )
+        ? sampleInvitation
+        : null,
   };
 }
 
 export function verifyMessageInvitation(code: string, invitation: string) {
   if (invitation === "EXPIRED" && code === sampleContentCode) return "expired";
-  return boxes.get(code)?.invitations.includes(invitation)
+  return boxes
+    .get(code)
+    ?.invitations.some((invite) => invite.code === invitation && invite.active)
     ? "valid"
     : "invalid";
 }
 
 export function getOwnMessage(code: string, invitation: string) {
-  const box = boxes.get(code)!;
-  if (verifyMessageInvitation(code, invitation) !== "valid") return null;
-  const letterCode = "own-" + box.invitations.indexOf(invitation);
+  const box = boxes.get(code);
+  const invite = box?.invitations.find(
+    (i) => i.code === invitation && i.active,
+  );
+  if (!box || !invite) return null;
   return {
-    body: box.letters.find((l) => l.code === letterCode)?.body ?? null,
-    deleted: box.deleted.has(letterCode),
+    body: box.letters.find((l) => l.code === invite.letterCode)?.body ?? null,
+    deleted: box.deleted.has(invite.letterCode),
   };
 }
 export function saveOwnMessage(code: string, invitation: string, body: string) {
-  const box = boxes.get(code)!;
-  const own = getOwnMessage(code, invitation);
-  if (!own || own.deleted || !body.trim() || Array.from(body).length > 300)
+  const box = boxes.get(code);
+  const invite = box?.invitations.find(
+    (i) => i.code === invitation && i.active,
+  );
+  if (
+    !box ||
+    !invite ||
+    box.deleted.has(invite.letterCode) ||
+    !body.trim() ||
+    Array.from(body).length > 300
+  )
     return false;
-  const letterCode = "own-" + box.invitations.indexOf(invitation);
+  const letterCode = invite.letterCode;
   const letter = box.letters.find((l) => l.code === letterCode);
   if (letter) letter.body = body;
   else {
@@ -139,9 +180,12 @@ function remove(box: Mailbox, code: string) {
   box.deleted.add(code);
 }
 export function deleteOwnMessage(code: string, invitation: string) {
-  const box = boxes.get(code)!;
-  if (getOwnMessage(code, invitation)?.body)
-    remove(box, "own-" + box.invitations.indexOf(invitation));
+  const box = boxes.get(code);
+  const invite = box?.invitations.find(
+    (i) => i.code === invitation && i.active,
+  );
+  if (box && invite && box.letters.some((l) => l.code === invite.letterCode))
+    remove(box, invite.letterCode);
 }
 export function getMessageManagement(code: string, owner: string) {
   const box = boxes.get(code);
@@ -149,7 +193,42 @@ export function getMessageManagement(code: string, owner: string) {
   return {
     event: box.event,
     phase: phase(box.event),
-    invitations: box.invitations,
+    invitations: box.invitations.map((i) => i.code),
+    codeRows: box.invitations.map((invite) => {
+      const used = Number(
+        box.letters.some((l) => l.code === invite.letterCode) ||
+          box.deleted.has(invite.letterCode),
+      );
+      return {
+        id: invite.code,
+        code: invite.code,
+        name: invite.name,
+        active: invite.active,
+        allowedDrawCount: 1,
+        usedDrawCount: used,
+        remainingCount: 1 - used,
+      };
+    }),
+    addCode(raw: string, name: string) {
+      const value = raw.trim().toUpperCase();
+      if (!/^[A-Z0-9_-]{1,10}$/.test(value))
+        throw new Error(
+          "코드는 영문, 숫자, 하이픈, 밑줄로 1~10자 입력해주세요.",
+        );
+      if (
+        box.invitations.some((i) => i.code === value) ||
+        (code === sampleContentCode && value === "EXPIRED")
+      )
+        throw new Error("사용할 수 없는 코드입니다. 다른 코드를 입력해주세요.");
+      box.invitations.push({ ...newInvitation(value), name: name.trim() });
+    },
+    updateCode(value: string, name: string, active: boolean) {
+      const invite = box.invitations.find((i) => i.code === value);
+      if (invite) Object.assign(invite, { name: name.trim(), active });
+    },
+    deleteCode(value: string) {
+      box.invitations = box.invitations.filter((i) => i.code !== value);
+    },
     canDelete: box.canDelete,
     received: box.letters.length,
     unread: box.letters.filter((l) => !l.opened).length,
