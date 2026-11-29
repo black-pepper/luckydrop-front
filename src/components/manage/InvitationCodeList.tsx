@@ -1,3 +1,4 @@
+import { filterCodeInput, isDigitsOnly } from "@/lib/formValidation";
 import type React from "react";
 import { Plus, Check, Copy, Pencil, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -56,12 +57,7 @@ export const InvitationCodeFormCard: React.FC<{
             className="font-mono"
             placeholder="예: LUCKY-001"
             value={form.code}
-            onChange={(e) => {
-              const value = e.target.value;
-              // 대문자, 소문자, 숫자, 하이픈(-), 언더스코어(_)만 허용
-              const filteredValue = value.replace(/[^A-Za-z0-9-_]/g, "");
-              onChange({ ...form, code: filteredValue });
-            }}
+            onChange={(e) => onChange({ ...form, code: filterCodeInput(e.target.value) })}
           />
         </div>
       )}
@@ -85,7 +81,7 @@ export const InvitationCodeFormCard: React.FC<{
             value={form.allowedDrawCount}
             onChange={(e) => {
               const value = e.target.value;
-              if (!/^\d*$/.test(value)) return;
+              if (!isDigitsOnly(value)) return;
               onChange({ ...form, allowedDrawCount: value });
             }}
           />

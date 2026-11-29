@@ -3,8 +3,9 @@ import { useReducer, useState } from "react";
 import { Inbox, MailOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Label } from "@/components/ui/label";
 import { Card, CardHeader, CardContent, CardTitle } from "@/components/ui/card";
+import { ContentInfoField } from "@/components/manage/ContentInfoField";
+import { messagePhaseLabels } from "@/lib/messageDraw";
 import { ContentDetailHeader } from "@/components/manage/ContentDetailHeader";
 import { getMessageManagement } from "@/api/messageDraw";
 import { useMessageOwner } from "@/hooks/useMessageOwner";
@@ -63,36 +64,13 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
               <CardTitle className="text-base">기본정보</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {[
-                ["콘텐츠 이름", box.event.title],
-                ["설명", box.event.question],
-              ].map(([label, value]) => (
-                <div key={label} className="space-y-1.5">
-                  <Label className="pl-1 text-sm">{label}</Label>
-                  <p className="rounded-md bg-muted/30 px-3 py-2 text-sm text-foreground">
-                    {value}
-                  </p>
-                </div>
-              ))}
+              <ContentInfoField label="콘텐츠 이름" value={box.event.title} />
+              <ContentInfoField label="설명" value={box.event.question} />
               <div className="grid grid-cols-2 gap-3">
-                {[
-                  ["시작일", box.event.start],
-                  ["종료일", box.event.end],
-                ].map(([label, value]) => (
-                  <div key={label} className="space-y-1.5">
-                    <Label className="pl-1 text-sm">{label}</Label>
-                    <p className="rounded-md bg-muted/30 px-3 py-2 text-sm text-foreground">
-                      {new Date(value).toLocaleString("ko-KR")}
-                    </p>
-                  </div>
-                ))}
+                <ContentInfoField label="시작일" value={new Date(box.event.start).toLocaleString("ko-KR")} />
+                <ContentInfoField label="종료일" value={new Date(box.event.end).toLocaleString("ko-KR")} />
               </div>
-              <div className="space-y-1.5">
-                <Label className="pl-1 text-sm">생성일</Label>
-                <p className="rounded-md bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
-                  {new Date(box.createdAt).toLocaleString("ko-KR")}
-                </p>
-              </div>
+              <ContentInfoField label="생성일" value={new Date(box.createdAt).toLocaleString("ko-KR")} muted />
             </CardContent>
           </Card>
         </TabsContent>
@@ -102,23 +80,16 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
               <Inbox /> 받은 편지함
             </h2>
             <dl className="grid grid-cols-2 gap-3">
-              {[["받은 메시지", box.received]].map(([label, value]) => (
-                <div key={label} className="rounded-xl bg-manage-muted p-4">
-                  <dt className="text-sm">{label}</dt>
-                  <dd className="mt-1 text-3xl font-bold">
-                    {value}
-                    <small className="ml-1 text-sm">통</small>
-                  </dd>
-                </div>
-              ))}
+              <div className="rounded-xl bg-manage-muted p-4">
+                <dt className="text-sm">받은 메시지</dt>
+                <dd className="mt-1 text-3xl font-bold">
+                  {box.received}
+                  <small className="ml-1 text-sm">통</small>
+                </dd>
+              </div>
             </dl>
             <p>
-              {box.phase === "scheduled"
-                ? "접수 전"
-                : box.phase === "closed"
-                  ? "접수 마감"
-                  : "접수 중"}{" "}
-              · 마감 {new Date(box.event.end).toLocaleString("ko-KR")}
+              {messagePhaseLabels[box.phase]}{" "}· 마감 {new Date(box.event.end).toLocaleString("ko-KR")}
             </p>
             {box.unread === 0 && (
               <p>
@@ -156,7 +127,7 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
               <ManagementListItem key={item.code} actions={<DeleteMessage icon onConfirm={() => { box.remove(item.code); refresh(); }} />}>
                 <div className="space-y-2">
                   {item.opened && <ManagementStatus drawn>뽑힘</ManagementStatus>}
-                  <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-foreground">{item.body ?? "숨긴 메시지예요."}</p>
+                  <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-foreground">{item.body}</p>
                 </div>
               </ManagementListItem>
             ))}

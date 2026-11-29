@@ -1,3 +1,4 @@
+import { filterCodeInput } from "@/lib/formValidation";
 import { useState } from "react";
 import { Gift, AlertCircle, Mail } from "lucide-react";
 
@@ -54,12 +55,7 @@ const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, 
           <input
             type="text"
             value={code}
-            onChange={(e) => {
-              const value = e.target.value;
-              // 대문자, 소문자, 숫자, 하이픈(-), 언더스코어(_)만 허용
-              const filteredValue = value.replace(/[^A-Za-z0-9-_]/g, "");
-              setCode(filteredValue);
-            }}
+            onChange={(e) => setCode(filterCodeInput(e.target.value))}
             placeholder="참여 코드 입력"
             maxLength={10}
             className={`w-full h-14 px-4 text-center text-lg font-bold tracking-widest rounded-2xl border-2 bg-card text-card-foreground placeholder:text-muted-foreground/50 placeholder:font-normal placeholder:tracking-normal focus:outline-none focus:ring-4 transition-all ${
@@ -90,18 +86,12 @@ const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, 
         </button>
       </form>
 
-      {(startAt || endAt) && (
-        <p className="text-xs text-muted-foreground text-center leading-relaxed">
-          이벤트 기간: {startAt ? formatDateTime(startAt) : ""} ~ {endAt ? formatDateTime(endAt) : ""}<br />
-          {messageHint ?? "코드는 요청 시 발급됩니다"}
-        </p>
-      )}
-      {!startAt && !endAt && (
-        <p className="text-xs text-muted-foreground text-center leading-relaxed">
-          이벤트 기간: 무기한<br />
-          {messageHint ?? "코드는 요청 시 발급됩니다"}
-        </p>
-      )}
+      <p className="text-xs text-muted-foreground text-center leading-relaxed">
+        이벤트 기간: {startAt || endAt
+          ? `${startAt ? formatDateTime(startAt) : ""} ~ ${endAt ? formatDateTime(endAt) : ""}`
+          : "무기한"}<br />
+        {messageHint ?? "코드는 요청 시 발급됩니다"}
+      </p>
     </div>
   );
 };

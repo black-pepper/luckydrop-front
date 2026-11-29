@@ -13,7 +13,8 @@ import { createManageContent, createManageRewards, createManageInvitationCodesBa
 import { createMessageEvent } from "@/api/messageDraw";
 import { supabase } from "@/lib/supabase";
 import { generateCode } from "@/lib/utils";
-import type { ContentType } from "@/data/manageMockData";
+import { filterCodeInput, isDigitsOnly, parseNonNegativeInteger, parsePositiveInteger } from "@/lib/formValidation";
+import type { ContentType } from "@/lib/contentTypeConstants";
 import DrawModeTabs, { type DrawMode } from "@/components/manage/DrawModeTabs";
 
 const typeOptions: { value: ContentType; label: string; icon: React.ReactNode; desc: string; disabled?: boolean }[] = [
@@ -42,44 +43,6 @@ const initialRewards: RewardRow[] = [
 ];
 
 const initialCodes: CodeRow[] = [];
-
-const isDigitsOnly = (value: string) => /^\d*$/.test(value);
-
-const parsePositiveInteger = (value: string) => {
-  const trimmed = value.trim();
-  if (trimmed.length === 0) {
-    return { kind: "empty" as const };
-  }
-
-  if (!/^\d+$/.test(trimmed)) {
-    return { kind: "invalid" as const };
-  }
-
-  const parsed = Number(trimmed);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
-    return { kind: "nonPositive" as const };
-  }
-
-  return { kind: "valid" as const, value: parsed };
-};
-
-const parseNonNegativeInteger = (value: string) => {
-  const trimmed = value.trim();
-  if (trimmed.length === 0) {
-    return { kind: "empty" as const };
-  }
-
-  if (!/^\d+$/.test(trimmed)) {
-    return { kind: "invalid" as const };
-  }
-
-  const parsed = Number(trimmed);
-  if (!Number.isInteger(parsed) || parsed < 0) {
-    return { kind: "negative" as const };
-  }
-
-  return { kind: "valid" as const, value: parsed };
-};
 
 const findDuplicateCodeIds = (codes: CodeRow[]) => {
   const groupedIds = new Map<string, number[]>();
@@ -611,10 +574,7 @@ const CreateContent: React.FC = () => {
                           placeholder="예: ABC123"
                           value={c.code}
                           onChange={(e) => {
-                            const value = e.target.value;
-                            // 대문자, 소문자, 숫자, 하이픈(-), 언더스코어(_)만 허용
-                            const filteredValue = value.replace(/[^A-Za-z0-9-_]/g, "");
-                            updateCode(c.id, "code", filteredValue);
+                            updateCode(c.id, "code", filterCodeInput(e.target.value));
                           }}
                         />
                         {validationErrors[`codes.${c.id}.code`] && (

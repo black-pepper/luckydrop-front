@@ -1,5 +1,6 @@
 import { useNavigate, useSearchParams } from "react-router-dom";
 import ContentStateCard from "@/components/draw/ContentStateCard";
+import { MESSAGE_MAX_LENGTH, messagePhaseLabels, validateMessage } from "@/lib/messageDraw";
 import { useState } from "react";
 import { MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,8 +24,7 @@ export function MessageParticipant({ contentCode }: { contentCode: string }) {
   const [editing, setEditing] = useState(false);
   const [preview, setPreview] = useState(false);
   const [draft, setDraft] = useState("");
-  const count = Array.from(draft).length;
-  const invalid = !draft.trim() || count > 300;
+  const { length, valid } = validateMessage(draft);
   const box = getMessageEntry(contentCode);
   if (!box) return <ContentStateCard type="notFound" onHome={() => navigate("/")} />;
   const own = code ? getOwnMessage(contentCode, code) : null;
@@ -37,11 +37,7 @@ export function MessageParticipant({ contentCode }: { contentCode: string }) {
       <>
         <p className="mb-4 text-center text-sm font-bold text-primary">
           메시지 뽑기 ·{" "}
-          {box.phase === "open"
-            ? "접수 중"
-            : box.phase === "closed"
-              ? "접수 마감"
-              : "접수 전"}
+          {messagePhaseLabels[box.phase]}
         </p>
         <CodeInputCard
           title={box.event.title}
@@ -139,17 +135,17 @@ export function MessageParticipant({ contentCode }: { contentCode: string }) {
               placeholder="기억에 남는 순간을 들려주세요"
             />
             <p className="text-right text-sm" aria-live="polite">
-              {count} / 300자
+              {length} / {MESSAGE_MAX_LENGTH}자
             </p>
-            {invalid && draft && (
+            {!valid && draft && (
               <p role="alert">
-                {count > 300
-                  ? "300자 이하로 작성해 주세요."
+                {length > MESSAGE_MAX_LENGTH
+                  ? `${MESSAGE_MAX_LENGTH}자 이하로 작성해 주세요.`
                   : "공백 외에 한 글자 이상 입력해 주세요."}
               </p>
             )}
             <div className="flex flex-wrap gap-2">
-              <Button disabled={invalid} onClick={() => setPreview(true)}>
+              <Button disabled={!valid} onClick={() => setPreview(true)}>
                 메시지 미리보기
               </Button>
               {editing && (

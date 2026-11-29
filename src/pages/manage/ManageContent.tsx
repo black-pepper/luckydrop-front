@@ -22,7 +22,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Pencil, Plus, Trash2, X, Check, ImagePlus, Save, CalendarIcon, Search, RotateCcw, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { generateCode } from "@/lib/utils";
+import { generateCode, getErrorMessage } from "@/lib/utils";
+import { isDigitsOnly, parseNonNegativeInteger, parsePositiveInteger } from "@/lib/formValidation";
+import { ContentInfoField } from "@/components/manage/ContentInfoField";
 import { ContentDetailHeader } from "@/components/manage/ContentDetailHeader";
 import { type DrawMode, drawModeMeta } from "@/components/manage/draw-mode";
 import ModeChangeWarningModal from "@/components/manage/ModeChangeWarningModal";
@@ -113,44 +115,6 @@ const fromApiReward = (r: ManageRewardResponse): RewardFormState => ({
   active: r.active,
 });
 
-const isDigitsOnly = (value: string) => /^\d*$/.test(value);
-
-const parsePositiveInteger = (value: string) => {
-  const trimmed = value.trim();
-  if (trimmed.length === 0) {
-    return { kind: "empty" as const };
-  }
-
-  if (!/^\d+$/.test(trimmed)) {
-    return { kind: "invalid" as const };
-  }
-
-  const parsed = Number(trimmed);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
-    return { kind: "nonPositive" as const };
-  }
-
-  return { kind: "valid" as const, value: parsed };
-};
-
-const parseNonNegativeInteger = (value: string) => {
-  const trimmed = value.trim();
-  if (trimmed.length === 0) {
-    return { kind: "empty" as const };
-  }
-
-  if (!/^\d+$/.test(trimmed)) {
-    return { kind: "invalid" as const };
-  }
-
-  const parsed = Number(trimmed);
-  if (!Number.isInteger(parsed) || parsed < 0) {
-    return { kind: "negative" as const };
-  }
-
-  return { kind: "valid" as const, value: parsed };
-};
-
 const getPositiveIntegerError = (value: string, emptyMessage: string, invalidMessage: string) => {
   const parsed = parsePositiveInteger(value);
   if (parsed.kind === "empty") return emptyMessage;
@@ -163,21 +127,6 @@ const getNonNegativeIntegerError = (value: string, emptyMessage: string, invalid
   if (parsed.kind === "empty") return emptyMessage;
   if (parsed.kind !== "valid") return invalidMessage;
   return null;
-};
-
-const getErrorMessage = (error: unknown, fallback: string) => {
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  if (typeof error === "object" && error !== null && "message" in error) {
-    const message = error.message;
-    if (typeof message === "string") {
-      return message;
-    }
-  }
-
-  return fallback;
 };
 
 // ── RewardFormCard ──────────────────────────────────────────────────────────
@@ -937,63 +886,50 @@ const RewardManagement: React.FC = () => {
               )}
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="space-y-1.5">
-                <Label className="text-sm pl-1">콘텐츠 이름</Label>
-                {isEditingInfo ? (
+              <ContentInfoField
+                label="콘텐츠 이름"
+                value={content.title}
+                editor={isEditingInfo ? (
                   <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="콘텐츠 이름" />
-                ) : (
-                  <p className="text-sm text-foreground bg-muted/30 rounded-md px-3 py-2">{content.title}</p>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-sm pl-1">설명</Label>
-                {isEditingInfo ? (
+                ) : undefined}
+              />
+              <ContentInfoField
+                label="설명"
+                value={content.description}
+                editor={isEditingInfo ? (
                   <Textarea
                     value={editDescription}
                     onChange={(e) => setEditDescription(e.target.value)}
                     placeholder="콘텐츠 설명"
                     className="min-h-[80px]"
                   />
-                ) : (
-                  <p className="text-sm text-foreground bg-muted/30 rounded-md px-3 py-2">{content.description}</p>
-                )}
-              </div>
+                ) : undefined}
+              />
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label className="text-sm pl-1">시작일 <span className="text-muted-foreground text-xs">(선택)</span></Label>
-                  {isEditingInfo ? (
+                <ContentInfoField
+                  label={<>시작일 <span className="text-muted-foreground text-xs">(선택)</span></>}
+                  value={content.startAt ? new Date(content.startAt).toLocaleString("ko-KR") : "—"}
+                  editor={isEditingInfo ? (
                     <Input
                       type="datetime-local"
                       value={editStartAt}
                       onChange={(e) => setEditStartAt(e.target.value)}
                     />
-                  ) : (
-                    <p className="text-sm text-foreground bg-muted/30 rounded-md px-3 py-2">
-                      {content.startAt ? new Date(content.startAt).toLocaleString("ko-KR") : "—"}
-                    </p>
-                  )}
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-sm pl-1">종료일 <span className="text-muted-foreground text-xs">(선택)</span></Label>
-                  {isEditingInfo ? (
+                  ) : undefined}
+                />
+                <ContentInfoField
+                  label={<>종료일 <span className="text-muted-foreground text-xs">(선택)</span></>}
+                  value={content.endAt ? new Date(content.endAt).toLocaleString("ko-KR") : "—"}
+                  editor={isEditingInfo ? (
                     <Input
                       type="datetime-local"
                       value={editEndAt}
                       onChange={(e) => setEditEndAt(e.target.value)}
                     />
-                  ) : (
-                    <p className="text-sm text-foreground bg-muted/30 rounded-md px-3 py-2">
-                      {content.endAt ? new Date(content.endAt).toLocaleString("ko-KR") : "—"}
-                    </p>
-                  )}
-                </div>
+                  ) : undefined}
+                />
               </div>
-              <div className="space-y-1.5">
-                <Label className="text-sm pl-1">생성일</Label>
-                <p className="text-sm text-muted-foreground bg-muted/30 rounded-md px-3 py-2">
-                  {new Date(content.createdAt).toLocaleString("ko-KR")}
-                </p>
-              </div>
+              <ContentInfoField label="생성일" value={new Date(content.createdAt).toLocaleString("ko-KR")} muted />
               {saveError && <p className="text-sm text-destructive">{saveError}</p>}
               {isEditingInfo ? (
                 <div className="flex gap-2 pt-2 justify-end">

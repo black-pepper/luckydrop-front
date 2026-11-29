@@ -4,6 +4,7 @@ import {
   sampleContentCode,
   sampleInvitation,
 } from "@/data/messageDrawFixtures";
+import { validateMessage, type MessagePhase } from "@/lib/messageDraw";
 import { generateCode } from "@/lib/utils";
 
 export interface MessageDetails {
@@ -12,12 +13,10 @@ export interface MessageDetails {
   start: string;
   end: string;
 }
-type Phase = "open" | "closed" | "scheduled";
 interface Letter {
   code: string;
   body: string;
   opened: boolean;
-  hidden: boolean;
 }
 interface Invitation {
   code: string;
@@ -36,7 +35,6 @@ function newInvitation(
 interface Mailbox {
   event: MessageDetails;
   owner: string | null;
-  canDelete: boolean;
   createdAt: string;
   invitations: Invitation[];
   letters: Letter[];
@@ -56,7 +54,6 @@ const boxes = new Map<string, Mailbox>(
       invitations: f.invitations.map((value, index) =>
         newInvitation(value, "own-" + index),
       ),
-      canDelete: f.canDelete,
       createdAt: new Date(
         Math.min(Date.now(), Date.parse(f.start)),
       ).toISOString(),
@@ -65,13 +62,12 @@ const boxes = new Map<string, Mailbox>(
         code: i === 1 ? "own-1" : "letter-" + i,
         body,
         opened: i === 2,
-        hidden: false,
       })),
     },
   ]),
 );
 
-function phase(event: MessageDetails): Phase {
+function phase(event: MessageDetails): MessagePhase {
   if (Date.now() < Date.parse(event.start)) return "scheduled";
   return Date.now() >= Date.parse(event.end) ? "closed" : "open";
 }
@@ -85,7 +81,6 @@ export function createMessageEvent(owner: string, event: MessageDetails) {
   boxes.set(code, {
     event,
     owner,
-    canDelete: false,
     createdAt: new Date().toISOString(),
     invitations: Array.from(
       new Set([generateCode(), generateCode(), generateCode()]),
@@ -162,8 +157,7 @@ export function saveOwnMessage(code: string, invitation: string, body: string) {
     !box ||
     !invite ||
     box.deleted.has(invite.letterCode) ||
-    !body.trim() ||
-    Array.from(body).length > 300
+    !validateMessage(body).valid
   )
     return false;
   const letterCode = invite.letterCode;
@@ -171,7 +165,7 @@ export function saveOwnMessage(code: string, invitation: string, body: string) {
   if (letter) letter.body = body;
   else {
     if (phase(box.event) !== "open") return false;
-    box.letters.push({ code: letterCode, body, opened: false, hidden: false });
+    box.letters.push({ code: letterCode, body, opened: false });
   }
   return true;
 }
@@ -234,22 +228,18 @@ export function getMessageManagement(code: string, owner: string) {
     unread: box.letters.filter((l) => !l.opened).length,
     messages: box.letters.map((l) => ({
       code: l.code,
-      body: l.hidden ? null : l.body,
+      body: l.body,
       opened: l.opened,
     })),
     history: box.letters
       .filter((l) => l.opened)
-      .map((l) => ({ code: l.code, body: l.hidden ? null : l.body })),
+      .map((l) => ({ code: l.code, body: l.body })),
     openNext() {
       const next = box.letters.find((l) => !l.opened);
       if (!next || phase(box.event) === "scheduled") return;
       next.opened = true;
       box.letters = [next, ...box.letters.filter((l) => l !== next)];
       return next.code;
-    },
-    hide(letterCode: string) {
-      const letter = box.letters.find((l) => l.opened && l.code === letterCode);
-      if (letter) letter.hidden = true;
     },
     remove(letterCode: string) {
       if (box.letters.some((l) => l.code === letterCode))
