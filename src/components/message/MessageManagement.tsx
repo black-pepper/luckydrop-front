@@ -151,27 +151,16 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
             <h2>받은 메시지</h2>
             {box.messages.length === 0 && <p>도착한 메시지가 없어요.</p>}
             {box.messages.map((item) => (
-              <article key={item.code} className="space-y-3 border-t pt-4">
-                {item.opened && (
-                  <span className="text-sm font-semibold text-manage-accent">
-                    뽑힘
-                  </span>
-                )}
-                <p className="whitespace-pre-wrap break-words">
-                  {item.body ?? "숨긴 메시지예요."}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {item.opened && item.body && (
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        box.hide(item.code);
-                        refresh();
-                      }}
-                    >
-                      숨기기
-                    </Button>
+              <article key={item.code} className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3">
+                <div className="min-w-0 flex-1 space-y-2">
+                  {item.opened && (
+                    <span className="text-sm font-semibold text-manage-accent">뽑힘</span>
                   )}
+                  <p className="whitespace-pre-wrap break-words text-sm text-foreground">
+                    {item.body ?? "숨긴 메시지예요."}
+                  </p>
+                </div>
+                <div className="shrink-0">
                   <DeleteMessage
                     onConfirm={() => {
                       box.remove(item.code);
