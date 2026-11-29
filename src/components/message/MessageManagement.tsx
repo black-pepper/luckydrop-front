@@ -10,45 +10,25 @@ import { useMessageOwner } from "@/hooks/useMessageOwner";
 import { MessageCodes } from "./MessageCodes";
 import { DeleteMessage } from "./DeleteMessage";
 
-function Sharing({
-  contentCode,
-  invitations,
-}: {
-  contentCode: string;
-  invitations: string[];
-}) {
+function ParticipationLink({ contentCode }: { contentCode: string }) {
   const [notice, setNotice] = useState("");
   const path = "/draw/" + contentCode;
   const url = location.origin + path;
-  async function copy(value: string) {
+  async function copyLink() {
     try {
-      await navigator.clipboard.writeText(value);
+      await navigator.clipboard.writeText(url);
       setNotice("복사했어요.");
     } catch {
       setNotice("아래 내용을 선택해서 직접 복사해 주세요.");
     }
   }
   return (
-    <Card className="space-y-4 p-5">
-      <h2>참여 초대</h2>
-      <Link to={path} className="block break-all text-sm underline">
-        {url}
-      </Link>
-
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => copy(url)}>
-          링크 복사
-        </Button>
+    <Card className="space-y-2 px-4 py-3">
+      <div className="flex items-center gap-3">
+        <span className="shrink-0 text-sm font-medium">참여 링크</span>
+        <Link to={path} className="min-w-0 flex-1 truncate text-sm underline">{url}</Link>
+        <Button size="sm" variant="outline" onClick={copyLink}>링크 복사</Button>
       </div>
-      <h3 className="font-semibold">초대 코드</h3>
-      {invitations.map((code) => (
-        <div key={code} className="flex items-center justify-between gap-2">
-          <b className="font-mono">{code}</b>
-          <Button size="sm" variant="outline" onClick={() => copy(code)}>
-            코드 복사
-          </Button>
-        </div>
-      ))}
       <p className="text-xs text-muted-foreground">
         현재 예시 데이터로 동작해요. 새로 만든 이벤트와 변경 사항은 이 탭에서
         확인할 수 있어요.
@@ -93,7 +73,6 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
         >
           <TabsTrigger value="info">기본정보</TabsTrigger>
           <TabsTrigger value="draw">메시지 뽑기</TabsTrigger>
-          <TabsTrigger value="codes">코드</TabsTrigger>
           <TabsTrigger value="history">읽은 메시지</TabsTrigger>
           <TabsTrigger value="share">공유</TabsTrigger>
         </TabsList>
@@ -171,9 +150,6 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
             )}
           </Card>
         </TabsContent>
-        <TabsContent value="codes" forceMount className="data-[state=inactive]:hidden">
-          <MessageCodes box={box} contentCode={contentCode} refresh={refresh} />
-        </TabsContent>
         <TabsContent value="history">
           <Card className="space-y-4 p-5">
             <h2>읽은 메시지</h2>
@@ -210,8 +186,9 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
             ))}
           </Card>
         </TabsContent>
-        <TabsContent value="share">
-          <Sharing contentCode={contentCode} invitations={box.invitations} />
+        <TabsContent value="share" forceMount className="space-y-3 data-[state=inactive]:hidden">
+          <ParticipationLink contentCode={contentCode} />
+          <MessageCodes box={box} contentCode={contentCode} refresh={refresh} />
         </TabsContent>
       </Tabs>
     </section>
