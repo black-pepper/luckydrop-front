@@ -230,9 +230,13 @@ export function getMessageManagement(code: string, owner: string) {
     deleteCode(value: string) {
       box.invitations = box.invitations.filter((i) => i.code !== value);
     },
-    canDelete: box.canDelete,
     received: box.letters.length,
     unread: box.letters.filter((l) => !l.opened).length,
+    messages: box.letters.map((l) => ({
+      code: l.code,
+      body: l.hidden ? null : l.body,
+      opened: l.opened,
+    })),
     history: box.letters
       .filter((l) => l.opened)
       .map((l) => ({ code: l.code, body: l.hidden ? null : l.body })),
@@ -248,10 +252,7 @@ export function getMessageManagement(code: string, owner: string) {
       if (letter) letter.hidden = true;
     },
     remove(letterCode: string) {
-      if (
-        box.canDelete &&
-        box.letters.some((l) => l.opened && l.code === letterCode)
-      )
+      if (box.letters.some((l) => l.code === letterCode))
         remove(box, letterCode);
     },
   };

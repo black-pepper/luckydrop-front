@@ -53,7 +53,7 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
         >
           <TabsTrigger value="info">기본정보</TabsTrigger>
           <TabsTrigger value="draw">메시지 뽑기</TabsTrigger>
-          <TabsTrigger value="history">읽은 메시지</TabsTrigger>
+          <TabsTrigger value="history">받은 메시지</TabsTrigger>
           <TabsTrigger value="codes">코드</TabsTrigger>
         </TabsList>
         <TabsContent value="info">
@@ -101,10 +101,7 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
               <Inbox /> 받은 편지함
             </h2>
             <dl className="grid grid-cols-2 gap-3">
-              {[
-                ["받은 메시지", box.received],
-                ["아직 안 읽은 메시지", box.unread],
-              ].map(([label, value]) => (
+              {[["받은 메시지", box.received]].map(([label, value]) => (
                 <div key={label} className="rounded-xl bg-manage-muted p-4">
                   <dt className="text-sm">{label}</dt>
                   <dd className="mt-1 text-3xl font-bold">
@@ -151,17 +148,20 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
         </TabsContent>
         <TabsContent value="history">
           <Card className="space-y-4 p-5">
-            <h2>읽은 메시지</h2>
-            {box.history.length === 0 && (
-              <p>한 장 뽑으면 이곳에서 다시 볼 수 있어요.</p>
-            )}
-            {box.history.map((item) => (
+            <h2>받은 메시지</h2>
+            {box.messages.length === 0 && <p>도착한 메시지가 없어요.</p>}
+            {box.messages.map((item) => (
               <article key={item.code} className="space-y-3 border-t pt-4">
+                {item.opened && (
+                  <span className="text-sm font-semibold text-manage-accent">
+                    뽑힘
+                  </span>
+                )}
                 <p className="whitespace-pre-wrap break-words">
                   {item.body ?? "숨긴 메시지예요."}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {item.body && (
+                  {item.opened && item.body && (
                     <Button
                       variant="outline"
                       onClick={() => {
@@ -172,14 +172,12 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
                       숨기기
                     </Button>
                   )}
-                  {box.canDelete && (
-                    <DeleteMessage
-                      onConfirm={() => {
-                        box.remove(item.code);
-                        refresh();
-                      }}
-                    />
-                  )}
+                  <DeleteMessage
+                    onConfirm={() => {
+                      box.remove(item.code);
+                      refresh();
+                    }}
+                  />
                 </div>
               </article>
             ))}
