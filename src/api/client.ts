@@ -272,10 +272,6 @@ export async function getManageRewardsByContent(contentCode: string): Promise<Ma
   );
 }
 
-export async function getManageReward(rewardId: number): Promise<ManageRewardResponse> {
-  return authRequest<ManageRewardResponse>(`/api/manage/rewards/${rewardId}`);
-}
-
 export async function createManageReward(payload: RewardCreateRequest): Promise<ManageRewardResponse> {
   return authRequest<ManageRewardResponse>("/api/manage/rewards", {
     method: "POST",
@@ -328,10 +324,6 @@ export async function getManageInvitationCodesByContent(contentCode: string): Pr
   return authRequest<ManageInvitationCodeResponse[]>(
     `/api/manage/invitation-codes?contentCode=${encodeURIComponent(contentCode)}`
   );
-}
-
-export async function getManageInvitationCode(invitationCodeId: number): Promise<ManageInvitationCodeResponse> {
-  return authRequest<ManageInvitationCodeResponse>(`/api/manage/invitation-codes/${invitationCodeId}`);
 }
 
 export async function createManageInvitationCode(payload: InvitationCodeCreateRequest): Promise<ManageInvitationCodeResponse> {

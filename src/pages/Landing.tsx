@@ -89,8 +89,6 @@ const HeroSection = () => {
 
 /* ───────── Role Entry Cards ───────── */
 const RoleEntrySection = () => {
-  const navigate = useNavigate();
-
   return (
     <section id="roles" className="px-4 py-12 md:py-16 max-w-4xl mx-auto">
       <h2 className="text-xl md:text-2xl font-extrabold text-center text-foreground mb-8">어떻게 시작할까요?</h2>

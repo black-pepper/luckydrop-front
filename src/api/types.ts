@@ -120,11 +120,6 @@ export interface UserInfo {
   createdAt?: string; // ISO date-time
 }
 
-// PUT /user
-export interface UserRequest {
-  name: string;
-}
-
 // Manage reward types
 // GET /api/manage/rewards?contentCode={contentCode}
 // GET /api/manage/rewards/{rewardId}

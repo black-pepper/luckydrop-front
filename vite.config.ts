@@ -33,7 +33,7 @@ export default defineConfig(({ mode }) => {
               },
               {
                 name: "ui-vendor",
-                test: /node_modules\/(@radix-ui|lucide-react|class-variance-authority|cmdk|vaul|sonner|next-themes|react-day-picker|embla-carousel|embla-carousel-react|input-otp|react-hook-form|@hookform|zod|recharts|d3-|victory-vendor)\//,
+                test: /node_modules\/(@radix-ui|lucide-react|class-variance-authority|sonner|next-themes|react-day-picker)\//,
               },
               {
                 name: "vendor",
