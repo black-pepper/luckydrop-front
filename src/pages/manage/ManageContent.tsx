@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { isMessageContent } from "@/api/messageDraw";
 import { MessageManagement } from "@/components/message/MessageManagement";
@@ -19,10 +19,10 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Copy, ArrowLeft, Pencil, Plus, Trash2, X, Check, ImagePlus, Save, CalendarIcon, Search, RotateCcw, ChevronDown } from "lucide-react";
+import { Pencil, Plus, Trash2, X, Check, ImagePlus, Save, CalendarIcon, Search, RotateCcw, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { generateCode } from "@/lib/utils";
-import { getContentTypeLabel } from "@/lib/contentTypeConstants";
+import { ContentDetailHeader } from "@/components/manage/ContentDetailHeader";
 import { type DrawMode, drawModeMeta } from "@/components/manage/draw-mode";
 import ModeChangeWarningModal from "@/components/manage/ModeChangeWarningModal";
 import {
@@ -911,28 +911,8 @@ const RewardManagement: React.FC = () => {
   return (
     <>
     <ManageLayout>
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-        <div className="flex items-center gap-3">
-          <Link to="/manage">
-            <Button size="icon" variant="ghost"><ArrowLeft className="h-4 w-4" /></Button>
-          </Link>
-          <div>
-            <h1 className="text-xl font-bold text-foreground">{content.title}</h1>
-            <div className="flex items-center gap-2 mt-0.5">
-              <Badge variant="outline">{getContentTypeLabel(content.type)}</Badge>
-              <span className="text-xs text-muted-foreground font-mono">{content.code}</span>
-            </div>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 bg-muted rounded-md px-3 py-1.5 text-xs max-w-full overflow-hidden">
-          <span className="truncate text-muted-foreground">{shareLink}</span>
-          <Button size="sm" variant="ghost" className="shrink-0 h-7 px-2" onClick={handleCopy}>
-            <Copy className="h-3.5 w-3.5 mr-1" />
-            {copied ? "복사됨" : "복사"}
-          </Button>
-        </div>
-      </div>
+      <ContentDetailHeader title={content.title} type={content.type} code={content.code}
+        shareLink={shareLink} copied={copied} onCopy={handleCopy} />
 
       {/* Tabs */}
       <Tabs defaultValue="info">

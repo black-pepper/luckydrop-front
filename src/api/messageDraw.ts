@@ -191,6 +191,7 @@ export function getMessageManagement(code: string, owner: string) {
   const box = boxes.get(code);
   if (!box || !canManage(box, owner)) return null;
   return {
+    createdAt: box.createdAt,
     event: box.event,
     phase: phase(box.event),
     invitations: box.invitations.map((i) => i.code),

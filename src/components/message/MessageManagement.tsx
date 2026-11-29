@@ -1,71 +1,51 @@
 import { useReducer, useState } from "react";
-import { ArrowLeft, Inbox, MailOpen } from "lucide-react";
+import { Inbox, MailOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
-import { Link } from "react-router-dom";
+import { Label } from "@/components/ui/label";
+import { Card, CardHeader, CardContent, CardTitle } from "@/components/ui/card";
+import { ContentDetailHeader } from "@/components/manage/ContentDetailHeader";
 import { getMessageManagement } from "@/api/messageDraw";
 import { useMessageOwner } from "@/hooks/useMessageOwner";
 import { MessageCodes } from "./MessageCodes";
 import { DeleteMessage } from "./DeleteMessage";
 
-function ParticipationLink({ contentCode }: { contentCode: string }) {
-  const [notice, setNotice] = useState("");
-  const path = "/draw/" + contentCode;
-  const url = location.origin + path;
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(url);
-      setNotice("복사했어요.");
-    } catch {
-      setNotice("아래 내용을 선택해서 직접 복사해 주세요.");
-    }
-  }
-  return (
-    <Card className="space-y-2 px-4 py-3">
-      <div className="flex items-center gap-3">
-        <span className="shrink-0 text-sm font-medium">참여 링크</span>
-        <Link to={path} className="min-w-0 flex-1 truncate text-sm underline">{url}</Link>
-        <Button size="sm" variant="outline" onClick={copyLink}>링크 복사</Button>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        현재 예시 데이터로 동작해요. 새로 만든 이벤트와 변경 사항은 이 탭에서
-        확인할 수 있어요.
-      </p>
-      {notice && <p role="status">{notice}</p>}
-    </Card>
-  );
-}
-
 export function MessageManagement({ contentCode }: { contentCode: string }) {
   const owner = useMessageOwner();
   const [, refresh] = useReducer((n) => n + 1, 0);
   const [selected, setSelected] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
+  const shareLink = window.location.origin + "/draw/" + contentCode;
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(shareLink);
+      setCopyError(false);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopyError(true);
+    }
+  }
   const box = getMessageManagement(contentCode, owner);
   if (!box)
     return <p>{owner ? "이 이벤트에 접근할 수 없어요." : "불러오는 중..."}</p>;
   const result = box.history.find((item) => item.code === selected);
   return (
     <section className="[&_h2]:text-lg [&_h2]:font-bold">
-      <header className="mb-6 flex items-center gap-3">
-        <Button asChild size="icon" variant="ghost" className="shrink-0">
-          <Link to="/manage" aria-label="내 콘텐츠로 돌아가기">
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-        </Button>
-        <div className="min-w-0">
-          <h1 className="break-words text-xl font-bold text-foreground">
-            {box.event.title}
-          </h1>
-          <div className="mt-0.5 flex flex-wrap items-center gap-2">
-            <Badge variant="outline">메시지 뽑기</Badge>
-            <span className="break-all font-mono text-xs text-muted-foreground">
-              {contentCode}
-            </span>
-          </div>
-        </div>
-      </header>
+      <ContentDetailHeader
+        title={box.event.title}
+        type="MESSAGEBOX"
+        code={contentCode}
+        shareLink={shareLink}
+        copied={copied}
+        onCopy={copyLink}
+      />
+      {copyError && (
+        <p role="status" className="mb-3 text-sm">
+          참여 링크를 선택해서 직접 복사해 주세요.
+        </p>
+      )}
       <Tabs defaultValue="info">
         <TabsList
           aria-label="메시지 뽑기 관리"
@@ -74,26 +54,45 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
           <TabsTrigger value="info">기본정보</TabsTrigger>
           <TabsTrigger value="draw">메시지 뽑기</TabsTrigger>
           <TabsTrigger value="history">읽은 메시지</TabsTrigger>
-          <TabsTrigger value="share">공유</TabsTrigger>
+          <TabsTrigger value="codes">코드</TabsTrigger>
         </TabsList>
         <TabsContent value="info">
-          <Card className="space-y-4 p-5">
-            <h2>기본정보</h2>
-            <dl className="space-y-4 text-sm">
-              <div>
-                <dt className="font-medium">참여자에게 보여줄 질문</dt>
-                <dd className="mt-1.5 rounded-md bg-muted/30 px-3 py-2">
-                  {box.event.question}
-                </dd>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">기본정보</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {[
+                ["콘텐츠 이름", box.event.title],
+                ["설명", box.event.question],
+              ].map(([label, value]) => (
+                <div key={label} className="space-y-1.5">
+                  <Label className="pl-1 text-sm">{label}</Label>
+                  <p className="rounded-md bg-muted/30 px-3 py-2 text-sm text-foreground">
+                    {value}
+                  </p>
+                </div>
+              ))}
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  ["시작일", box.event.start],
+                  ["종료일", box.event.end],
+                ].map(([label, value]) => (
+                  <div key={label} className="space-y-1.5">
+                    <Label className="pl-1 text-sm">{label}</Label>
+                    <p className="rounded-md bg-muted/30 px-3 py-2 text-sm text-foreground">
+                      {new Date(value).toLocaleString("ko-KR")}
+                    </p>
+                  </div>
+                ))}
               </div>
-              <div>
-                <dt className="font-medium">접수 기간</dt>
-                <dd className="mt-1.5 rounded-md bg-muted/30 px-3 py-2">
-                  {new Date(box.event.start).toLocaleString("ko-KR")} ~{" "}
-                  {new Date(box.event.end).toLocaleString("ko-KR")}
-                </dd>
+              <div className="space-y-1.5">
+                <Label className="pl-1 text-sm">생성일</Label>
+                <p className="rounded-md bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+                  {new Date(box.createdAt).toLocaleString("ko-KR")}
+                </p>
               </div>
-            </dl>
+            </CardContent>
           </Card>
         </TabsContent>
         <TabsContent value="draw">
@@ -186,9 +185,15 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
             ))}
           </Card>
         </TabsContent>
-        <TabsContent value="share" forceMount className="space-y-3 data-[state=inactive]:hidden">
-          <ParticipationLink contentCode={contentCode} />
+        <TabsContent
+          value="codes"
+          forceMount
+          className="space-y-3 data-[state=inactive]:hidden"
+        >
           <MessageCodes box={box} contentCode={contentCode} refresh={refresh} />
+          <p className="text-xs text-muted-foreground">
+            예시 데이터의 변경 사항은 현재 브라우저 탭에서 확인할 수 있어요.
+          </p>
         </TabsContent>
       </Tabs>
     </section>
