@@ -1,3 +1,4 @@
+import { ManagementListItem, ManagementStatus } from "@/components/manage/ManagementListItem";
 import { useReducer, useState } from "react";
 import { Inbox, MailOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -147,29 +148,19 @@ export function MessageManagement({ contentCode }: { contentCode: string }) {
           </Card>
         </TabsContent>
         <TabsContent value="history">
-          <Card className="space-y-4 p-5">
-            <h2>받은 메시지</h2>
+          <Card>
+            <CardHeader className="pb-2"><CardTitle className="text-base">받은 메시지</CardTitle></CardHeader>
+            <CardContent className="space-y-3 pt-2">
             {box.messages.length === 0 && <p>도착한 메시지가 없어요.</p>}
             {box.messages.map((item) => (
-              <article key={item.code} className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3">
-                <div className="min-w-0 flex-1 space-y-2">
-                  {item.opened && (
-                    <span className="text-sm font-semibold text-manage-accent">뽑힘</span>
-                  )}
-                  <p className="whitespace-pre-wrap break-words text-sm text-foreground">
-                    {item.body ?? "숨긴 메시지예요."}
-                  </p>
+              <ManagementListItem key={item.code} actions={<DeleteMessage icon onConfirm={() => { box.remove(item.code); refresh(); }} />}>
+                <div className="space-y-2">
+                  {item.opened && <ManagementStatus drawn>뽑힘</ManagementStatus>}
+                  <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-foreground">{item.body ?? "숨긴 메시지예요."}</p>
                 </div>
-                <div className="shrink-0">
-                  <DeleteMessage
-                    onConfirm={() => {
-                      box.remove(item.code);
-                      refresh();
-                    }}
-                  />
-                </div>
-              </article>
+              </ManagementListItem>
             ))}
+            </CardContent>
           </Card>
         </TabsContent>
         <TabsContent

@@ -1,3 +1,4 @@
+import { ManagementListItem, ManagementAction, ManagementStatus } from "@/components/manage/ManagementListItem";
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { format } from "date-fns";
@@ -1080,7 +1081,8 @@ const RewardManagement: React.FC = () => {
                     mode={drawMode}
                   />
                 ) : (
-                  <div key={r.id} className="flex items-center gap-3 p-3 rounded-lg border border-border bg-muted/30">
+                  <ManagementListItem key={r.id} actions={<><ManagementAction label="보상 수정" onClick={() => { setEditingRewardId(r.id); setEditRewardForm(fromApiReward(r)); setEditRewardError(null); }}><Pencil className="h-4 w-4" /></ManagementAction><ManagementAction label="보상 삭제" onClick={() => handleDeleteReward(r.id)}><Trash2 className="h-4 w-4 text-destructive" /></ManagementAction></>}>
+                    <div className="flex min-w-0 items-center gap-3">
                     <div className="shrink-0 w-12 h-12 rounded-md border border-dashed border-border bg-muted flex items-center justify-center overflow-hidden">
                       {r.imageUrl ? (
                         <img src={r.imageUrl} alt={r.name} className="w-full h-full object-cover" />
@@ -1090,7 +1092,7 @@ const RewardManagement: React.FC = () => {
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <p className="text-sm font-medium text-foreground truncate">{r.name}</p>
+                        <p className="text-sm font-semibold text-foreground break-all">{r.name}</p>
                         {!r.active && <Badge variant="secondary" className="text-[10px] px-1.5 py-0 shrink-0">비활성</Badge>}
                       </div>
                       <div className="flex gap-3 mt-0.5 text-xs text-muted-foreground flex-wrap">
@@ -1103,18 +1105,11 @@ const RewardManagement: React.FC = () => {
                         {r.poolCount === null && (
                           <span>재고 <span className="font-medium text-foreground">{r.stock == null ? "무제한" : `${r.stock}개`}</span></span>
                         )}
-                        {r.allowDuplicateReward && <Badge variant="outline" className="text-[10px] px-1.5 py-0">중복허용</Badge>}
+                        {r.allowDuplicateReward && <ManagementStatus>중복허용</ManagementStatus>}
                       </div>
                     </div>
-                    <div className="flex gap-1 shrink-0">
-                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setEditingRewardId(r.id); setEditRewardForm(fromApiReward(r)); setEditRewardError(null); }}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => handleDeleteReward(r.id)}>
-                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                      </Button>
                     </div>
-                  </div>
+                  </ManagementListItem>
                 )
               )}
             </CardContent>
