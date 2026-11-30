@@ -10,5 +10,11 @@ export type MessagePhase = keyof typeof messagePhaseLabels;
 
 export function validateMessage(body: string) {
   const length = Array.from(body).length;
-  return { length, valid: Boolean(body.trim()) && length <= MESSAGE_MAX_LENGTH };
+  // A Unicode-mode match detects NUL and unpaired surrogates without rejecting emoji.
+  const hasInvalidCharacter = body.includes("\0") || /[\uD800-\uDFFF]/u.test(body);
+  return {
+    length,
+    hasInvalidCharacter,
+    valid: Boolean(body.trim()) && length <= MESSAGE_MAX_LENGTH && !hasInvalidCharacter,
+  };
 }

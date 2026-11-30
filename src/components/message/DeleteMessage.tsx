@@ -1,4 +1,3 @@
-import { Button } from "@/components/ui/button";
 import { Trash2 } from "lucide-react";
 import { ManagementAction } from "@/components/manage/ManagementListItem";
 import {
@@ -13,11 +12,13 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
-export function DeleteMessage({ onConfirm, icon = false }: { onConfirm: () => void; icon?: boolean }) {
+export function DeleteMessage({ onConfirm }: { onConfirm: () => void }) {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        {icon ? <ManagementAction label="메시지 삭제"><Trash2 className="h-4 w-4 text-destructive" /></ManagementAction> : <Button variant="outline">메시지 삭제</Button>}
+        <ManagementAction label="메시지 삭제">
+          <Trash2 className="h-4 w-4 text-destructive" />
+        </ManagementAction>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
