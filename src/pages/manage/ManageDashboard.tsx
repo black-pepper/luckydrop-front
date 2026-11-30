@@ -1,3 +1,4 @@
+import { manageMessageError } from "@/lib/messageDraw";
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import ManageLayout from "@/components/manage/ManageLayout";
@@ -5,8 +6,6 @@ import ContentCard from "@/components/manage/ContentCard";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PlusCircle } from "lucide-react";
-import { listMessageEvents } from "@/api/messageDraw";
-import { useMessageOwner } from "@/hooks/useMessageOwner";
 import { getManageContents } from "@/api/client";
 import type { ManageContentResponse } from "@/api/types";
 import { getContentTypeLabel } from "@/lib/contentTypeConstants";
@@ -18,19 +17,20 @@ const ManageDashboard: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState<string>("all");
 
   useEffect(() => {
+    let ignore = false;
     getManageContents()
       .then((data) => {
+        if (ignore) return;
         setContents(data);
         setError(null);
       })
-      .catch((e) => setError(e.message ?? "목록을 불러오지 못했습니다"))
-      .finally(() => setLoading(false));
+      .catch((error) => { if (!ignore) setError(manageMessageError(error, "목록을 불러오지 못했습니다.")); })
+      .finally(() => { if (!ignore) setLoading(false); });
+    return () => { ignore = true; };
   }, []);
 
-  const owner = useMessageOwner();
-  const allContents = [...listMessageEvents(owner), ...contents];
-  const filtered = allContents.filter((c) => typeFilter === "all" || c.type === typeFilter);
-  const knownTypes = Array.from(new Set(allContents.map((c) => c.type)));
+  const filtered = contents.filter((c) => typeFilter === "all" || c.type === typeFilter);
+  const knownTypes = Array.from(new Set(contents.map((c) => c.type)));
 
   return (
     <ManageLayout>

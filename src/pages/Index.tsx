@@ -7,9 +7,10 @@ import ResultHistoryList from "@/components/draw/ResultHistoryList";
 import ContentStateCard from "@/components/draw/ContentStateCard";
 import { useIndex } from "@/hooks/useIndex";
 import { MessageParticipant } from "@/components/message/MessageParticipant";
-import { isMessageContent } from "@/api/messageDraw";
+import { demoMessageApi, getDemoMessageContent, getDemoMessageHint } from "@/data/messageDrawDemo";
+import { messageFixtures } from "@/data/messageDrawFixtures";
 
-const RewardDraw = ({ contentCode }: { contentCode: string }) => {
+const ContentDraw = ({ contentCode }: { contentCode: string }) => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const initialCode = searchParams.get("code") ?? "";
@@ -24,10 +25,7 @@ const RewardDraw = ({ contentCode }: { contentCode: string }) => {
     remaining,
     drawStatus,
     isExpired,
-    contentTitle,
-    contentDescription,
-    contentStartAt,
-    contentEndAt,
+    content,
     drawResult,
     history,
     historyLoading,
@@ -41,6 +39,10 @@ const RewardDraw = ({ contentCode }: { contentCode: string }) => {
     handleViewHistory,
     handleHistoryBack,
   } = useIndex(contentCode);
+
+  if (contentLoadState === "ready" && content?.type === "MESSAGEBOX") {
+    return <MessageParticipant content={content} />;
+  }
 
   return (
     <>
@@ -56,10 +58,10 @@ const RewardDraw = ({ contentCode }: { contentCode: string }) => {
               onSubmit={handleCodeSubmit}
               error={error}
               loading={loading}
-              title={contentTitle}
-              description={contentDescription}
-              startAt={contentStartAt}
-              endAt={contentEndAt}
+              title={content?.title}
+              description={content?.description}
+              startAt={content?.startAt}
+              endAt={content?.endAt}
               initialValue={initialCode}
               cooldownRemainingSeconds={cooldownRemainingSeconds}
             />
@@ -122,7 +124,9 @@ const Index = () => {
 
       <div className="flex-1 flex items-center justify-center py-8">
         <div className="w-full max-w-sm">
-          {isMessageContent(contentCode) ? <MessageParticipant key={contentCode} contentCode={contentCode} /> : <RewardDraw contentCode={contentCode} />}
+          {messageFixtures.some((fixture) => fixture.code === contentCode)
+            ? <MessageParticipant key={contentCode} content={getDemoMessageContent(contentCode)} api={demoMessageApi} hint={getDemoMessageHint(contentCode)} />
+            : <ContentDraw key={contentCode} contentCode={contentCode} />}
         </div>
       </div>
 

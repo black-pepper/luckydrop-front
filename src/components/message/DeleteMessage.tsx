@@ -12,11 +12,11 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
-export function DeleteMessage({ onConfirm }: { onConfirm: () => void }) {
+export function DeleteMessage({ onConfirm, disabled }: { onConfirm: () => void; disabled?: boolean }) {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <ManagementAction label="메시지 삭제">
+        <ManagementAction label="메시지 삭제" disabled={disabled}>
           <Trash2 className="h-4 w-4 text-destructive" />
         </ManagementAction>
       </AlertDialogTrigger>
@@ -29,7 +29,7 @@ export function DeleteMessage({ onConfirm }: { onConfirm: () => void }) {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>취소</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>삭제하기</AlertDialogAction>
+          <AlertDialogAction disabled={disabled} onClick={onConfirm}>삭제하기</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

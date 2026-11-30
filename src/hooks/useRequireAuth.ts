@@ -7,13 +7,16 @@ type AuthState = "loading" | "authenticated" | "unauthenticated";
 export function useRequireAuth() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [userId, setUserId] = useState<string | null>(null);
   const [authState, setAuthState] = useState<AuthState>("loading");
 
   useEffect(() => {
     let isMounted = true;
+    let authEventReceived = false;
 
     supabase.auth.getSession().then(({ data }) => {
-      if (!isMounted) return;
+      if (!isMounted || authEventReceived) return;
+      setUserId(data.session?.user.id ?? null);
       if (data.session) {
         setAuthState("authenticated");
       } else {
@@ -24,13 +27,17 @@ export function useRequireAuth() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((event) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (!isMounted) return;
       if (event === "SIGNED_OUT") {
+        authEventReceived = true;
+        setUserId(null);
         setAuthState("unauthenticated");
         navigate("/manage/login", { replace: true, state: { redirectTo: location.pathname } });
       }
-      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+      if (session) {
+        authEventReceived = true;
+        setUserId(session.user.id);
         setAuthState("authenticated");
       }
     });
@@ -42,6 +49,7 @@ export function useRequireAuth() {
   }, [navigate, location.pathname]);
 
   return {
+    userId,
     isLoading: authState === "loading",
     isAuthenticated: authState === "authenticated",
   };

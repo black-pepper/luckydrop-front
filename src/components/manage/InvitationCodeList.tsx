@@ -13,6 +13,7 @@ export interface InvitationCodeFormState {
   name: string;
   allowedDrawCount: string;
   active: boolean;
+  expiresAt?: string;
 }
 
 export const InvitationCodeFormCard: React.FC<{
@@ -25,6 +26,7 @@ export const InvitationCodeFormCard: React.FC<{
   error?: string | null;
   isEdit?: boolean;
   singleUse?: boolean;
+  disabled?: boolean;
 }> = ({
   title,
   form,
@@ -35,6 +37,7 @@ export const InvitationCodeFormCard: React.FC<{
   error,
   isEdit,
   singleUse,
+  disabled,
 }) => (
   <Card className="border border-primary/30 bg-muted/20">
     <CardContent className="p-4 space-y-3">
@@ -43,6 +46,7 @@ export const InvitationCodeFormCard: React.FC<{
         {isEdit && (
           <StateToggleButton
             checked={form.active}
+            disabled={saving || disabled}
             onCheckedChange={(v) => onChange({ ...form, active: v })}
             checkedLabel="활성화"
             uncheckedLabel="비활성화"
@@ -52,20 +56,25 @@ export const InvitationCodeFormCard: React.FC<{
       </div>
       {!isEdit && (
         <div className="space-y-1.5">
-          <Label className="text-sm">코드</Label>
+          <Label htmlFor={singleUse ? "message-invitation-code" : undefined} className="text-sm">코드</Label>
           <Input
+            id={singleUse ? "message-invitation-code" : undefined}
             className="font-mono"
             placeholder="예: LUCKY-001"
             value={form.code}
-            onChange={(e) => onChange({ ...form, code: filterCodeInput(e.target.value) })}
+            maxLength={singleUse ? 100 : undefined}
+            disabled={saving || disabled}
+            onChange={(e) => onChange({ ...form, code: singleUse ? e.target.value : filterCodeInput(e.target.value) })}
           />
         </div>
       )}
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label className="text-sm">참여자 이름</Label>
+          <Label htmlFor={singleUse ? "message-code-name" : undefined} className="text-sm">{singleUse ? "이름 (선택)" : "참여자 이름"}</Label>
           <Input
-            placeholder="참여자 이름"
+            id={singleUse ? "message-code-name" : undefined}
+            disabled={saving || disabled}
+            placeholder={singleUse ? "예: 동료 초대" : "참여자 이름"}
             value={form.name}
             onChange={(e) => onChange({ ...form, name: e.target.value })}
           />
@@ -87,9 +96,17 @@ export const InvitationCodeFormCard: React.FC<{
           />
         </div>
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {singleUse && !isEdit && (
+        <div className="space-y-1.5">
+          <Label htmlFor="message-expiry" className="text-sm">만료 시각 (선택)</Label>
+          <Input id="message-expiry" type="datetime-local" value={form.expiresAt ?? ""}
+            disabled={saving || disabled}
+            onChange={(e) => onChange({ ...form, expiresAt: e.target.value })} />
+        </div>
+      )}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="flex gap-2 pt-1 justify-end">
-        <Button size="sm" className="gap-1" onClick={onSave} disabled={saving}>
+        <Button size="sm" className="gap-1" onClick={onSave} disabled={saving || disabled}>
           <Check className="h-3.5 w-3.5" /> {saving ? "저장 중..." : "저장"}
         </Button>
         <Button
@@ -127,6 +144,7 @@ interface ListProps<T extends CodeRow> {
   onEdit: (code: T) => void;
   onCopy: (code: T) => void;
   onDelete: (code: T) => void;
+  disabled?: boolean;
 }
 export function InvitationCodeList<T extends CodeRow>({
   inviteCodes,
@@ -140,13 +158,14 @@ export function InvitationCodeList<T extends CodeRow>({
   onEdit,
   onCopy,
   onDelete,
+  disabled,
 }: ListProps<T>) {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between pb-2">
         <CardTitle className="text-base">추첨 코드 목록</CardTitle>
         {!addForm && (
-          <Button size="sm" variant="outline" className="gap-1" onClick={onAdd}>
+          <Button size="sm" variant="outline" className="gap-1" disabled={disabled} onClick={onAdd}>
             <Plus className="h-3.5 w-3.5" /> 추가
           </Button>
         )}
@@ -226,6 +245,7 @@ export function InvitationCodeList<T extends CodeRow>({
                             variant="ghost"
                             className="h-7 w-7"
                             aria-label={c.code + " 참여 링크 복사"}
+                            disabled={disabled}
                             onClick={() => onCopy(c)}
                           >
                             {copiedCodeId === c.id ? (
@@ -239,6 +259,7 @@ export function InvitationCodeList<T extends CodeRow>({
                             variant="ghost"
                             className="h-7 w-7"
                             aria-label={c.code + " 수정"}
+                            disabled={disabled}
                             onClick={() => onEdit(c)}
                           >
                             <Pencil className="h-3.5 w-3.5" />
@@ -248,6 +269,7 @@ export function InvitationCodeList<T extends CodeRow>({
                             variant="ghost"
                             className="h-7 w-7"
                             aria-label={c.code + " 삭제"}
+                            disabled={disabled}
                             onClick={() => onDelete(c)}
                           >
                             <Trash2 className="h-3.5 w-3.5 text-destructive" />

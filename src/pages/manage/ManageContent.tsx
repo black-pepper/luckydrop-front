@@ -1,8 +1,8 @@
+import { manageMessageError } from "@/lib/messageDraw";
 import { ManagementListItem, ManagementAction, ManagementStatus } from "@/components/manage/ManagementListItem";
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { format } from "date-fns";
-import { isMessageContent } from "@/api/messageDraw";
 import { MessageManagement } from "@/components/message/MessageManagement";
 import { InvitationCodeList, InvitationCodeFormCard, type InvitationCodeFormState } from "@/components/manage/InvitationCodeList";
 import ManageLayout from "@/components/manage/ManageLayout";
@@ -277,17 +277,12 @@ const RewardFormCard: React.FC<{
 
 // ── ManageContent ───────────────────────────────────────────────────────────
 
-const RewardManagement: React.FC = () => {
-  const { contentCode } = useParams<{ contentCode: string }>();
+const RewardManagement = ({ initialContent }: { initialContent: ManageContentDetailResponse }) => {
+  const contentCode = initialContent.code;
   const navigate = useNavigate();
 
   // Content state
-  const [content, setContent] = useState<ManageContentDetailResponse | null>(null);
-  const [contentRequest, setContentRequest] = useState<RequestState<string>>({
-    key: contentCode ?? null,
-    settled: false,
-    error: null,
-  });
+  const [content, setContent] = useState(initialContent);
   const [copied, setCopied] = useState(false);
   const [copiedCodeId, setCopiedCodeId] = useState<number | null>(null);
 
@@ -383,10 +378,6 @@ const RewardManagement: React.FC = () => {
       ].join("|")
     : null;
 
-  const loading = contentCode
-    ? contentRequest.key !== contentCode || !contentRequest.settled
-    : false;
-  const error = contentRequest.key === contentCode ? contentRequest.error : null;
   const rewardsLoading = contentCode
     ? rewardsRequest.key !== contentCode || !rewardsRequest.settled
     : false;
@@ -399,34 +390,6 @@ const RewardManagement: React.FC = () => {
     ? drawResultsRequest.key !== drawResultsRequestKey || !drawResultsRequest.settled
     : false;
   const drawResultsError = drawResultsRequest.key === drawResultsRequestKey ? drawResultsRequest.error : null;
-
-  useEffect(() => {
-    if (!contentCode) return;
-    let ignore = false;
-
-    getManageContentDetail(contentCode)
-      .then((data) => {
-        if (ignore) return;
-        setContent(data);
-        setEditTitle(data.title);
-        setEditDescription(data.description);
-        setEditStartAt(data.startAt ? data.startAt.slice(0, 16) : "");
-        setEditEndAt(data.endAt ? data.endAt.slice(0, 16) : "");
-        setContentRequest({ key: contentCode, settled: true, error: null });
-      })
-      .catch((e) => {
-        if (ignore) return;
-        setContentRequest({
-          key: contentCode,
-          settled: true,
-          error: e.message ?? "콘텐츠를 불러오지 못했습니다",
-        });
-      });
-
-    return () => {
-      ignore = true;
-    };
-  }, [contentCode]);
 
   useEffect(() => {
     if (!contentCode) return;
@@ -849,14 +812,6 @@ const RewardManagement: React.FC = () => {
       setUpdatingDeliveryId(null);
     }
   };
-
-  if (loading) {
-    return <ManageLayout><p className="text-center text-muted-foreground py-20">불러오는 중...</p></ManageLayout>;
-  }
-
-  if (error || !content) {
-    return <ManageLayout><p className="text-center text-destructive py-20">{error ?? "콘텐츠를 찾을 수 없습니다"}</p></ManageLayout>;
-  }
 
   return (
     <>
@@ -1384,8 +1339,33 @@ const RewardManagement: React.FC = () => {
   );
 };
 
+function ManageContentByCode({ contentCode }: { contentCode: string }) {
+  const [detail, setDetail] = useState<ManageContentDetailResponse>();
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let ignore = false;
+    getManageContentDetail(contentCode).then(
+      (content) => { if (!ignore) setDetail(content); },
+      (error) => { if (!ignore) setError(manageMessageError(error, "콘텐츠를 불러오지 못했습니다.")); },
+    );
+    return () => { ignore = true; };
+  }, [contentCode]);
+
+  if (detail?.type === "MESSAGEBOX") {
+    return <ManageLayout><MessageManagement content={detail} /></ManageLayout>;
+  }
+  if (detail) return <RewardManagement initialContent={detail} />;
+  return (
+    <ManageLayout>
+      {error
+        ? <p role="alert" className="py-20 text-center text-destructive">{error}</p>
+        : <p className="py-20 text-center text-muted-foreground">불러오는 중...</p>}
+    </ManageLayout>
+  );
+}
+
 export default function ManageContent() {
   const { contentCode = "" } = useParams();
-  if (isMessageContent(contentCode)) return <ManageLayout><MessageManagement key={contentCode} contentCode={contentCode} /></ManageLayout>;
-  return <RewardManagement />;
+  return <ManageContentByCode key={contentCode} contentCode={contentCode} />;
 }

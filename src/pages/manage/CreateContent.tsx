@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import ManageLayout from "@/components/manage/ManageLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,9 +9,9 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { StateToggleButton } from "@/components/ui/state-toggle-button";
 import { Trash2, Plus, ArrowLeft, ArrowRight, Gift, HelpCircle, MessageSquare, ImagePlus } from "lucide-react";
-import { createManageContent, createManageRewards, createManageInvitationCodesBatch } from "@/api/client";
-import { createMessageEvent } from "@/api/messageDraw";
-import { supabase } from "@/lib/supabase";
+import { ApiError, createManageContent, createManageRewards, createManageInvitationCodesBatch, getManageContents } from "@/api/client";
+import { isUncertainWrite, manageMessageError } from "@/lib/messageDraw";
+import type { ManageContentResponse } from "@/api/types";
 import { generateCode } from "@/lib/utils";
 import { filterCodeInput, isDigitsOnly, parseNonNegativeInteger, parsePositiveInteger } from "@/lib/formValidation";
 import type { ContentType } from "@/lib/contentTypeConstants";
@@ -77,7 +77,15 @@ const CreateContent: React.FC = () => {
   const [codes, setCodes] = useState<CodeRow[]>(initialCodes);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const messageWrite = useRef(false);
+  const mounted = useRef(false);
+  const [recovery, setRecovery] = useState<{ candidates: ManageContentResponse[]; checked: boolean }>();
   const [validationErrors, setValidationErrors] = useState<ValidationErrors>({});
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const clearFieldError = (field: string) => {
     setValidationErrors((prev) => {
@@ -115,9 +123,10 @@ const CreateContent: React.FC = () => {
     }
 
     if (targetStep === 2 && isMessage) {
-      if (!description.trim()) errors.question = "질문을 입력해주세요.";
-      if (!startAt) errors.startAt = "접수 시작 시각을 입력해주세요.";
-      if (!endAt || endAt <= startAt) errors.endAt = "시작 시각보다 늦은 마감 시각을 입력해주세요.";
+      if (!description.trim()) errors.description = "질문을 입력해주세요.";
+      if (startAt && endAt && Date.parse(startAt) >= Date.parse(endAt)) {
+        errors.endAt = "시작 시각보다 늦은 마감 시각을 입력해주세요.";
+      }
     }
     if (targetStep === 3) {
       rewards.forEach((reward) => {
@@ -189,17 +198,46 @@ const CreateContent: React.FC = () => {
   const handleSubmit = async () => {
     const step2Errors = validateStep(2);
     if (isMessage) {
+      if (messageWrite.current || recovery) return;
       setValidationErrors(step2Errors);
       if (Object.keys(step2Errors).length) return;
+      messageWrite.current = true;
       setSubmitting(true);
       setSubmitError(null);
+      const payload = {
+        type: "MESSAGEBOX",
+        title: title.trim(),
+        description: description.trim(),
+        startAt: startAt ? new Date(startAt).toISOString() : null,
+        endAt: endAt ? new Date(endAt).toISOString() : null,
+      };
+      const attemptedAt = Date.now();
       try {
-        const { data } = await supabase.auth.getSession();
-        if (!data.session) throw new Error("로그인 후 다시 시도해주세요.");
-        const code = createMessageEvent(data.session.user.id, { title: title.trim(), question: description.trim(), start: startAt, end: endAt });
-        navigate("/manage/" + code);
+        const created = await createManageContent(payload);
+        if (mounted.current) navigate(`/manage/${encodeURIComponent(created.code)}`);
       } catch (error) {
-        setSubmitError(error instanceof Error ? error.message : "콘텐츠 생성에 실패했습니다");
+        if (!mounted.current) return;
+        if (error instanceof ApiError && error.fieldErrors) setValidationErrors(error.fieldErrors);
+        if (isUncertainWrite(error)) {
+          setSubmitError(manageMessageError(error, "생성 요청의 결과를 확인하지 못했어요."));
+          try {
+            const current = await getManageContents();
+            setRecovery({
+              checked: true,
+              candidates: current.filter((item) =>
+                item.type === payload.type && item.title === payload.title && item.description === payload.description &&
+                (item.startAt ? Date.parse(item.startAt) : null) === (payload.startAt ? Date.parse(payload.startAt) : null) &&
+                (item.endAt ? Date.parse(item.endAt) : null) === (payload.endAt ? Date.parse(payload.endAt) : null) &&
+                Date.parse(item.createdAt) >= attemptedAt - 60_000),
+            });
+          } catch {
+            setRecovery({ checked: false, candidates: [] });
+          }
+        } else {
+          setSubmitError(manageMessageError(error, "콘텐츠를 생성하지 못했어요."));
+        }
+      } finally {
+        messageWrite.current = false;
         setSubmitting(false);
       }
       return;
@@ -342,12 +380,12 @@ const CreateContent: React.FC = () => {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="create-description">{isMessage ? "참여자에게 보여줄 질문 *" : "설명 (선택)"}</Label>
-              <Input id="create-description" value={description} onChange={(e) => { setDescription(e.target.value); clearFieldError("question"); }} placeholder={isMessage ? "참여자에게 묻고 싶은 질문" : "간단한 설명을 입력하세요"} />
-              {validationErrors.question && <p role="alert" className="text-sm text-destructive">{validationErrors.question}</p>}
+              <Input id="create-description" value={description} onChange={(e) => { setDescription(e.target.value); clearFieldError("description"); }} placeholder={isMessage ? "참여자에게 묻고 싶은 질문" : "간단한 설명을 입력하세요"} />
+              {validationErrors.description && <p role="alert" className="text-sm text-destructive">{validationErrors.description}</p>}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="startAt">{isMessage ? "접수 시작 *" : "시작일 (선택)"}</Label>
+                <Label htmlFor="startAt">{isMessage ? "접수 시작 (선택)" : "시작일 (선택)"}</Label>
                 <Input
                   id="startAt" type="datetime-local"
                   value={startAt}
@@ -356,7 +394,7 @@ const CreateContent: React.FC = () => {
                 {validationErrors.startAt && <p role="alert" className="text-sm text-destructive">{validationErrors.startAt}</p>}
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="endAt">{isMessage ? "접수 마감 *" : "종료일 (선택)"}</Label>
+                <Label htmlFor="endAt">{isMessage ? "접수 마감 (선택)" : "종료일 (선택)"}</Label>
                 <Input
                   id="endAt" type="datetime-local"
                   value={endAt}
@@ -632,9 +670,24 @@ const CreateContent: React.FC = () => {
       )}
 
       {isMessage && submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
+      {isMessage && recovery && (
+        <div className="space-y-2 py-3 text-sm">
+          <p>{recovery.checked
+            ? recovery.candidates.length
+              ? "최근 생성된 동일한 내용의 이벤트가 있어요. 상세에서 확인해 주세요."
+              : "갱신된 목록에서 최근 생성된 동일한 이벤트를 찾지 못했어요. 내 콘텐츠에서 다시 확인해 주세요."
+            : "목록을 갱신하지 못했어요. 내 콘텐츠에서 생성 여부를 확인해 주세요."}</p>
+          {recovery.candidates.map((item) => (
+            <Link className="block underline" key={item.code} to={`/manage/${encodeURIComponent(item.code)}`}>
+              {item.title} ({item.code})
+            </Link>
+          ))}
+          <Link className="underline" to="/manage">내 콘텐츠 확인</Link>
+        </div>
+      )}
       {/* Navigation */}
       <div className="flex justify-between mt-6">
-        <Button variant="ghost" disabled={step === 1} onClick={() => setStep((s) => s - 1)}>
+        <Button variant="ghost" disabled={step === 1 || submitting || Boolean(recovery)} onClick={() => setStep((s) => s - 1)}>
           <ArrowLeft className="h-4 w-4 mr-1" /> 이전
         </Button>
         {step < steps.length ? (
@@ -642,7 +695,7 @@ const CreateContent: React.FC = () => {
             다음 <ArrowRight className="h-4 w-4 ml-1" />
           </Button>
         ) : (
-          <Button onClick={handleSubmit} disabled={submitting}>
+          <Button onClick={handleSubmit} disabled={submitting || (isMessage && Boolean(recovery))}>
             {submitting ? "생성 중..." : "완료"}
           </Button>
         )}

@@ -1,7 +1,7 @@
 import { getErrorMessage } from "@/lib/utils";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { verifyCode, executeDraw, getResults, getParticipantContentDetail, isRateLimitError, ApiError, RATE_LIMIT_MESSAGE } from "@/api/client";
-import type { DrawParticipantParams, DrawResponse, DrawResultResponse, DrawStatus } from "@/api/types";
+import type { DrawParticipantParams, DrawResponse, DrawResultResponse, DrawStatus, ParticipantContentDetailResponse } from "@/api/types";
 import { toast } from "@/hooks/use-toast";
 
 type AppState = "code" | "user" | "drawing" | "result" | "history";
@@ -28,10 +28,7 @@ export function useIndex(contentCode: string) {
   const [contentLoadState, setContentLoadState] = useState<ContentLoadState>(() => contentCode ? "loading" : "notFound");
   const [contentLoadError, setContentLoadError] = useState<string | null>(null);
 
-  const [contentTitle, setContentTitle] = useState<string | null>(null);
-  const [contentDescription, setContentDescription] = useState<string | null>(null);
-  const [contentStartAt, setContentStartAt] = useState<string | null>(null);
-  const [contentEndAt, setContentEndAt] = useState<string | null>(null);
+  const [content, setContent] = useState<ParticipantContentDetailResponse | null>(null);
   const [isExpired, setIsExpired] = useState(false);
 
   const [drawResult, setDrawResult] = useState<DrawResponse | null>(null);
@@ -90,20 +87,14 @@ export function useIndex(contentCode: string) {
       if (cancelled) return;
       setContentLoadState("loading");
       setContentLoadError(null);
-      setContentTitle(null);
-      setContentDescription(null);
-      setContentStartAt(null);
-      setContentEndAt(null);
+      setContent(null);
       setIsExpired(false);
     });
 
     getParticipantContentDetail(contentCode)
       .then((data) => {
         if (cancelled) return;
-        setContentTitle(data.title ?? null);
-        setContentDescription(data.description ?? null);
-        setContentStartAt(data.startAt ?? null);
-        setContentEndAt(data.endAt ?? null);
+        setContent(data);
         setIsExpired(checkExpired(data.endAt ?? null));
         setContentLoadState("ready");
       })
@@ -236,10 +227,7 @@ export function useIndex(contentCode: string) {
     userName,
     remaining,
     drawStatus,
-    contentTitle,
-    contentDescription,
-    contentStartAt,
-    contentEndAt,
+    content,
     isExpired,
     drawResult,
     history,

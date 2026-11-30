@@ -1,203 +1,174 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ApiError, getParticipantContentDetail } from "@/api/client";
 import {
-  createMessageEvent,
-  deleteMessage,
-  drawMessage,
-  getMessageManagement,
-  resetMessageSubmission,
-  submitMessage,
+  deleteMessage, drawMessage, getMessageSummary, getReceivedMessages,
+  resetMessageSubmission, submitMessage, verifyMessageInvitation,
 } from "@/api/messageDraw";
+import type { ParticipantContentDetailResponse } from "@/api/types";
 import { MessageManagement } from "./MessageManagement";
 import { MessageParticipant } from "./MessageParticipant";
 
-vi.mock("@/hooks/useMessageOwner", () => ({ useMessageOwner: () => "host" }));
+vi.mock("@/api/client", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/api/client")>(),
+  getParticipantContentDetail: vi.fn(),
+}));
+vi.mock("@/api/messageDraw", () => ({
+  deleteMessage: vi.fn(),
+  drawMessage: vi.fn(),
+  getMessageSummary: vi.fn(),
+  getReceivedMessage: vi.fn(),
+  getReceivedMessages: vi.fn(),
+  resetMessageSubmission: vi.fn(),
+  submitMessage: vi.fn(),
+  verifyMessageInvitation: vi.fn(),
+}));
 
-function mailbox(start = "2000-01-01", end = "2099-01-01") {
-  const code = createMessageEvent("host", {
-    title: "우체통", question: "한 줄 인사", start, end,
-  });
-  const host = () => getMessageManagement(code, "host")!;
-  const [first, second] = host().codeRows;
-  return { code, host, first: first.code, second: second.code };
-}
+const content = {
+  code: "CONTENT00001", type: "MESSAGEBOX", title: "우리의 우체통", description: "한마디",
+  startAt: null, endAt: null, createdAt: "2026-11-30T04:00:00Z", submissionStatus: "OPEN",
+} satisfies ParticipantContentDetailResponse;
+const unused = { submitted: false, canRewrite: false, messageId: null } as const;
+const submitted = { submitted: true, canRewrite: true, messageId: 42 } as const;
 
-function participant(contentCode: string, invitation: string) {
-  const rendered = render(
-    <MemoryRouter initialEntries={["/?code=" + invitation]}>
-      <MessageParticipant contentCode={contentCode} />
+beforeEach(() => vi.resetAllMocks());
+afterEach(cleanup);
+
+const button = (name: string) => screen.getByRole("button", { name });
+function showParticipant(initialContent: ParticipantContentDetailResponse = content) {
+  return render(
+    <MemoryRouter initialEntries={["/draw/CONTENT00001#code=T-010_AB"]}>
+      <MessageParticipant content={initialContent} />
     </MemoryRouter>,
   );
-  click("코드 확인");
-  return rendered;
 }
-
-function click(name: string) {
-  fireEvent.click(screen.getByRole("button", { name }));
+function tab(name: string) {
+  fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
 }
-
-function rewrite() {
-  click("새로 작성하기");
-  return within(screen.getByRole("alertdialog", { name: "메시지를 새로 작성할까요?" }));
+function verify() {
+  fireEvent.click(button("코드 확인"));
 }
-
-function submit(body: string) {
-  expect(screen.queryByRole("button", { name: "메시지 보내기" })).toBeNull();
+function prepare(body: string) {
   fireEvent.change(screen.getByRole("textbox", { name: "메시지 본문" }), { target: { value: body } });
-  click("메시지 미리보기");
-  expect(screen.getByRole("heading", { name: "보낼 메시지 미리보기" })).toBeVisible();
-  expect(screen.getByText(body)).toBeVisible();
-  click("메시지 보내기");
-  expect(screen.getByRole("heading", { name: "메시지를 보냈어요" })).toBeVisible();
-  expect(screen.queryByText(body)).toBeNull();
+  fireEvent.click(button("메시지 미리보기"));
 }
 
-it("requires preview and leaves an empty composer after confirmation and abandonment", () => {
-  const { code, host, first } = mailbox();
-  const renderResult = participant(code, first);
-  submit("기존 본문");
-  const original = host().messages[0].messageId;
-
-  const dialog = rewrite();
-  expect(dialog.getByText("새로 작성하면 기존에 보낸 메시지는 삭제되며 복구할 수 없습니다.")).toBeVisible();
-  fireEvent.click(dialog.getByRole("button", { name: "취소" }));
-  expect(host().messages[0].messageId).toBe(original);
-  expect(screen.getByRole("heading", { name: "메시지를 보냈어요" })).toBeVisible();
-  expect(screen.queryByRole("textbox")).toBeNull();
-
-  fireEvent.click(rewrite().getByRole("button", { name: "새로 작성하기" }));
-  expect(screen.getByRole("textbox", { name: "메시지 본문" })).toHaveValue("");
-  expect(host().messages).toHaveLength(0);
-  renderResult.unmount();
-  participant(code, first);
-  expect(screen.getByRole("textbox", { name: "메시지 본문" })).toHaveValue("");
-  submit("새 본문");
-  expect(host().messages).toHaveLength(1);
-  expect(host().messages[0].messageId).not.toBe(original);
-});
-
-it("renders the exact same completion UI after host deletion and allows a reset", () => {
-  const { code, host, first } = mailbox();
-  submitMessage(code, first, "주최자가 삭제할 본문");
-  const initial = participant(code, first);
-  const completion = initial.container.innerHTML;
-  deleteMessage(code, "host", host().messages[0].messageId);
-  initial.unmount();
-  const afterDelete = participant(code, first);
-  expect(afterDelete.container.innerHTML).toBe(completion);
-
-  fireEvent.click(rewrite().getByRole("button", { name: "새로 작성하기" }));
-  expect(screen.getByRole("textbox", { name: "메시지 본문" })).toHaveValue("");
-  expect(host().codeRows[0].usedDrawCount).toBe(0);
-});
-
-it("revalidates a stale confirmation without deleting the newer submission", () => {
-  const { code, host, first } = mailbox();
-  submitMessage(code, first, "첫 본문");
-  participant(code, first);
-  const confirm = rewrite().getByRole("button", { name: "새로 작성하기" });
-
-  resetMessageSubmission(code, first, host().messages[0].messageId);
-  submitMessage(code, first, "나중 본문");
-  fireEvent.click(confirm);
-  expect(host().messages[0].body).toBe("나중 본문");
-  expect(screen.getByRole("heading", { name: "메시지를 보냈어요" })).toBeVisible();
-});
-
-it("removes the rewrite action if a pending confirmation is overtaken by the draw", () => {
-  const { code, host, first } = mailbox();
-  submitMessage(code, first, "뽑을 본문");
-  participant(code, first);
-  const confirm = rewrite().getByRole("button", { name: "새로 작성하기" });
-  drawMessage(code, "host");
-  fireEvent.click(confirm);
-
-  expect(screen.getByRole("heading", { name: "메시지를 보냈어요" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "새로 작성하기" })).toBeNull();
-  expect(screen.queryByText("뽑을 본문")).toBeNull();
-  expect(host().undrawn).toBe(0);
-});
-
-it.each([
-  ["message-scheduled", "NEWYEAR", "아직 접수 전이에요"],
-  ["message-closed", "MEMORY", "메시지 접수가 마감됐어요"],
-  ["message-letter", "EXPIRED", "만료된 초대 코드예요."],
-  ["message-letter", "ABSENT", "이 이벤트의 초대 코드를 확인해 주세요."],
-])("gates participant actions for %s with %s", (code, invitation, notice) => {
-  participant(code, invitation);
-  expect(screen.getByText(notice)).toBeVisible();
-  expect(screen.queryByRole("button", { name: "새로 작성하기" })).toBeNull();
+it("restores a submission from the API on reentry without showing an earlier draft", async () => {
+  vi.mocked(verifyMessageInvitation).mockResolvedValue(submitted);
+  const page = showParticipant();
+  verify();
+  expect(await screen.findByRole("heading", { name: "메시지를 보냈어요" })).toBeVisible();
+  expect(verifyMessageInvitation).toHaveBeenCalledWith(content.code, "T-010_AB");
+  page.unmount();
+  showParticipant();
+  verify();
+  expect(await screen.findByRole("heading", { name: "메시지를 보냈어요" })).toBeVisible();
   expect(screen.queryByRole("textbox", { name: "메시지 본문" })).toBeNull();
 });
 
-it("removes a pending rewrite confirmation when intake closes", () => {
-  vi.useFakeTimers();
-  try {
-    const { code, host, first } = mailbox("2000-01-01", new Date(Date.now() + 1000).toISOString());
-    submitMessage(code, first, "접수 중 본문");
-    participant(code, first);
-    rewrite();
-    act(() => vi.advanceTimersByTime(1000));
-    expect(screen.getByRole("heading", { name: "메시지를 보냈어요" })).toBeVisible();
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(screen.queryByRole("button", { name: "새로 작성하기" })).toBeNull();
-    expect(host().received).toBe(1);
-  } finally {
-    vi.useRealTimers();
-  }
+it("recovers a lost submit response through code verification with a single write", async () => {
+  vi.mocked(getParticipantContentDetail).mockResolvedValue(content);
+  vi.mocked(verifyMessageInvitation).mockResolvedValueOnce(unused).mockResolvedValueOnce(submitted);
+  vi.mocked(submitMessage).mockRejectedValueOnce(new TypeError("NetworkError"));
+  showParticipant();
+  verify();
+  await screen.findByRole("textbox", { name: "메시지 본문" });
+  const body = "🎁".repeat(300);
+  prepare(body);
+  const send = button("메시지 보내기");
+  fireEvent.click(send);
+  fireEvent.click(send);
+  expect(await screen.findByRole("heading", { name: "메시지를 보냈어요" })).toBeVisible();
+  expect(submitMessage).toHaveBeenCalledExactlyOnceWith(content.code, "T-010_AB", body);
+  expect(verifyMessageInvitation).toHaveBeenCalledTimes(2);
 });
 
-it("returns to the code error if the invite is deactivated while confirmation is open", () => {
-  const { code, host, first } = mailbox();
-  submitMessage(code, first, "본문");
-  participant(code, first);
-  const confirm = rewrite().getByRole("button", { name: "새로 작성하기" });
-  host().updateCode(first, "", false);
-  fireEvent.click(confirm);
-
-  expect(screen.getByText("이 이벤트의 초대 코드를 확인해 주세요.")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "새로 작성하기" })).toBeNull();
-  expect(host().received).toBe(1);
+it("uses the original numeric reset ID and recovers from a stale reset without sending another one", async () => {
+  vi.mocked(getParticipantContentDetail).mockResolvedValue(content);
+  vi.mocked(verifyMessageInvitation)
+    .mockResolvedValueOnce(submitted)
+    .mockResolvedValueOnce({ ...submitted, messageId: 43 })
+    .mockResolvedValueOnce(unused);
+  vi.mocked(resetMessageSubmission)
+    .mockRejectedValueOnce(new ApiError(404, "삭제할 수 없어요", undefined, "MESSAGE_NOT_FOUND"))
+    .mockResolvedValueOnce(unused);
+  showParticipant();
+  verify();
+  await screen.findByRole("heading", { name: "메시지를 보냈어요" });
+  fireEvent.click(button("새로 작성하기"));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "새로 작성하기" }));
+  await waitFor(() => expect(button("새로 작성하기")).toBeEnabled());
+  expect(resetMessageSubmission).toHaveBeenCalledExactlyOnceWith(content.code, "T-010_AB", 42);
+  fireEvent.click(button("새로 작성하기"));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "새로 작성하기" }));
+  expect(await screen.findByRole("textbox", { name: "메시지 본문" })).toHaveValue("");
+  expect(resetMessageSubmission).toHaveBeenLastCalledWith(content.code, "T-010_AB", 43);
 });
 
-it("shows both counts, displays bodies read-only and guards in-flight and double draw clicks", async () => {
-  const { code, host, first, second } = mailbox();
-  host().updateCode(first, "숨겨질 이름", true);
-  submitMessage(code, first, "첫 본문");
-  submitMessage(code, second, "두 번째 본문");
-  render(<MemoryRouter><TooltipProvider><MessageManagement contentCode={code} /></TooltipProvider></MemoryRouter>);
-  const tab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+it("checks a code during scheduled and closed periods and gates actions on server status", async () => {
+  vi.mocked(verifyMessageInvitation).mockResolvedValue(unused);
+  const page = showParticipant({ ...content, submissionStatus: "SCHEDULED" });
+  verify();
+  expect(await screen.findByRole("heading", { name: "아직 접수 전이에요" })).toBeVisible();
+  page.unmount();
+  showParticipant({ ...content, submissionStatus: "CLOSED" });
+  verify();
+  expect(await screen.findByRole("heading", { name: "메시지 접수가 마감됐어요" })).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "메시지 본문" })).toBeNull();
+});
 
-  tab("받은 메시지");
-  const received = within(screen.getByRole("tabpanel", { name: "받은 메시지" }));
-  expect(received.getByText("첫 본문")).toBeVisible();
-  expect(received.getByText("두 번째 본문")).toBeVisible();
-  expect(received.queryByText("숨겨질 이름")).toBeNull();
-  expect(received.queryByText(first)).toBeNull();
-  expect(received.queryByText("뽑힘")).toBeNull();
-  expect(host().undrawn).toBe(2);
+it("shows an invalid code error without offering to write", async () => {
+  vi.mocked(verifyMessageInvitation).mockRejectedValueOnce(new ApiError(404, "없는 코드예요", undefined, "CODE_NOT_FOUND"));
+  showParticipant();
+  verify();
+  expect(await screen.findByText("없는 코드예요")).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "메시지 본문" })).toBeNull();
+});
 
-  tab("메시지 뽑기");
-  const button = screen.getByRole("button", { name: "메시지 한 장 뽑기" });
-  act(() => {
-    fireEvent.click(button, { detail: 1 });
-    fireEvent.click(button, { detail: 1 });
+it("refreshes counts and received messages after a lost draw without showing a presumed result", async () => {
+  const message = { messageId: 42, body: "<script>본문</script>", drawn: false, drawnAt: null };
+  vi.mocked(getMessageSummary).mockResolvedValueOnce({
+    receivedCount: 1, unopenedCount: 1, submissionStatus: "OPEN", endAt: null, drawState: "AVAILABLE",
+  }).mockResolvedValue({
+    receivedCount: 1, unopenedCount: 0, submissionStatus: "OPEN", endAt: null, drawState: "ALL_OPENED",
   });
-  expect(button).toBeDisabled();
-  await waitFor(() => expect(button).toBeEnabled());
-  fireEvent.click(button, { detail: 2 });
-  expect(host().undrawn).toBe(1);
-  expect(screen.getByText("받은 메시지", { selector: "dt" }).nextElementSibling).toHaveTextContent("2통");
-  expect(screen.getByText("뽑을 수 있는 메시지").nextElementSibling).toHaveTextContent("1통");
-
+  vi.mocked(getReceivedMessages).mockResolvedValueOnce([message]).mockResolvedValue([
+    { ...message, drawn: true, drawnAt: "2026-11-30T05:00:00Z" },
+  ]);
+  vi.mocked(drawMessage).mockRejectedValueOnce(new TypeError("NetworkError"));
+  render(<MemoryRouter><TooltipProvider><MessageManagement content={content} /></TooltipProvider></MemoryRouter>);
+  tab("메시지 뽑기");
+  const draw = button("메시지 한 장 뽑기");
+  await waitFor(() => expect(draw).toBeEnabled());
+  fireEvent.click(draw);
+  fireEvent.click(draw);
+  expect(await screen.findByText("모두 뽑았어요.")).toBeVisible();
+  expect(drawMessage).toHaveBeenCalledExactlyOnceWith(content.code);
+  expect(screen.queryByText("뽑은 메시지")).toBeNull();
   tab("받은 메시지");
-  const drawn = screen.getByText("뽑힘").closest("article")!;
-  expect(within(drawn).queryByRole("button", { name: "메시지 삭제" })).toBeNull();
-  click("메시지 삭제");
-  const dialog = within(screen.getByRole("alertdialog", { name: "메시지를 삭제할까요?" }));
-  fireEvent.click(dialog.getByRole("button", { name: "삭제하기" }));
-  expect(host()).toMatchObject({ received: 1, undrawn: 0 });
-  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(await screen.findByText(message.body)).toBeVisible();
+  expect(screen.getByText("뽑힘")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "메시지 삭제" })).toBeNull();
+});
+
+it("grants deletion only to an unopened message and reloads both resources", async () => {
+  vi.mocked(getMessageSummary).mockResolvedValue({
+    receivedCount: 2, unopenedCount: 1, submissionStatus: "CLOSED", endAt: null, drawState: "AVAILABLE",
+  });
+  const drawn = { messageId: 42, body: "뽑은 본문", drawn: true, drawnAt: "2026-11-30T05:00:00Z" };
+  vi.mocked(getReceivedMessages)
+    .mockResolvedValueOnce([{ messageId: 43, body: "삭제할 본문", drawn: false, drawnAt: null }, drawn])
+    .mockResolvedValue([drawn]);
+  vi.mocked(deleteMessage).mockResolvedValue(undefined);
+  render(<MemoryRouter><TooltipProvider><MessageManagement content={content} /></TooltipProvider></MemoryRouter>);
+  tab("받은 메시지");
+  await screen.findByText("삭제할 본문");
+  fireEvent.click(button("메시지 삭제"));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "삭제하기" }));
+  await waitFor(() => expect(screen.queryByText("삭제할 본문")).toBeNull());
+  expect(deleteMessage).toHaveBeenCalledExactlyOnceWith(content.code, 43);
+  expect(getMessageSummary).toHaveBeenCalledTimes(2);
+  expect(screen.getByText("뽑은 본문")).toBeVisible();
 });

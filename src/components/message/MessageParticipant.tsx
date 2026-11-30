@@ -1,7 +1,10 @@
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import ContentStateCard from "@/components/draw/ContentStateCard";
-import { MESSAGE_MAX_LENGTH, messagePhaseLabels, validateMessage } from "@/lib/messageDraw";
-import { useEffect, useReducer, useState } from "react";
+import { MESSAGE_MAX_LENGTH, messageError, messagePhase, messagePhaseLabels, validateMessage } from "@/lib/messageDraw";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, getParticipantContentDetail } from "@/api/client";
+import type { MessageAccessResponse, ParticipantContentDetailResponse } from "@/api/types";
+import { useMessagePeriod } from "@/hooks/useMessagePeriod";
 import { MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -19,100 +22,177 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import {
-  getMessageEntry,
   resetMessageSubmission,
   submitMessage,
   verifyMessageInvitation,
 } from "@/api/messageDraw";
 
-function invitationError(result: "invalid" | "expired") {
-  return result === "expired"
-    ? "만료된 초대 코드예요."
-    : "이 이벤트의 초대 코드를 확인해 주세요.";
-}
+const messageApi = {
+  detail: getParticipantContentDetail,
+  verify: verifyMessageInvitation,
+  submit: submitMessage,
+  reset: resetMessageSubmission,
+};
 
-export function MessageParticipant({ contentCode }: { contentCode: string }) {
+export function MessageParticipant({ content: initialContent, api = messageApi, hint }: {
+  content: ParticipantContentDetailResponse;
+  api?: typeof messageApi;
+  hint?: string;
+}) {
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const location = useLocation();
+  const [sharedCode] = useState(() => new URLSearchParams(location.hash.slice(1)).get("code")
+    ?? new URLSearchParams(location.search).get("code") ?? "");
+  const [content, setContent] = useState(initialContent);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
+  const [contentError, setContentError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [preview, setPreview] = useState(false);
   const [draft, setDraft] = useState("");
-  const [, refresh] = useReducer((revision) => revision + 1, 0);
+  const [submission, setSubmission] = useState<MessageAccessResponse | null>(null);
+  const inFlight = useRef(false);
+  const refreshVersion = useRef(0);
   const { length, valid, hasInvalidCharacter } = validateMessage(draft);
-  const box = getMessageEntry(contentCode);
-  const nextPhaseAt = box?.phase === "scheduled" ? box.event.start
-    : box?.phase === "open" ? box.event.end : undefined;
+  const contentCode = content.code;
+  const status = content.submissionStatus;
 
   useEffect(() => {
-    if (!nextPhaseAt) return;
-    const deadline = Date.parse(nextPhaseAt);
-    if (!Number.isFinite(deadline)) return;
-    let timer: number;
-    function checkPhase() {
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) refresh();
-      else timer = window.setTimeout(checkPhase, Math.min(remaining, 2_147_483_647));
-    }
-    checkPhase();
-    return () => window.clearTimeout(timer);
-  }, [nextPhaseAt]);
+    if (!sharedCode || api !== messageApi) return;
+    const search = new URLSearchParams(location.search);
+    const hash = new URLSearchParams(location.hash.slice(1));
+    const hasCode = search.has("code") || hash.has("code");
+    if (!hasCode) return;
+    search.delete("code");
+    hash.delete("code");
+    navigate({ pathname: location.pathname, search: search.toString(), hash: hash.toString() }, { replace: true });
+  }, [api, location.hash, location.pathname, location.search, navigate, sharedCode]);
 
-  if (!box) return <ContentStateCard type="notFound" onHome={() => navigate("/")} />;
-  const submission = code ? verifyMessageInvitation(contentCode, code) : null;
-  if (!submission || typeof submission === "string") {
-    const hint = box.sampleCode
-      ? "체험용 초대 코드 " + box.sampleCode
-      : "주최자가 공유한 초대 코드를 입력해 주세요.";
+  const refreshContent = useCallback(async () => {
+    const version = ++refreshVersion.current;
+    setRefreshing(true);
+    try {
+      const next = await api.detail(contentCode);
+      if (version !== refreshVersion.current) return;
+      setContent(next);
+      setContentError("");
+    } catch (error) {
+      if (version === refreshVersion.current) {
+        setContentError(messageError(error, "접수 상태를 불러오지 못했어요."));
+      }
+    } finally {
+      if (version === refreshVersion.current) setRefreshing(false);
+    }
+  }, [api, contentCode]);
+
+  const refreshAtBoundary = useCallback(() => {
+    if (content.submissionStatus === "SCHEDULED" || content.submissionStatus === "OPEN") void refreshContent();
+  }, [content, refreshContent]);
+  useMessagePeriod(status === "SCHEDULED" ? content.startAt : status === "OPEN" ? content.endAt : null, refreshAtBoundary);
+
+  async function verify(invitation: string) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api.verify(contentCode, invitation);
+      if (invitation !== code) {
+        setDraft("");
+        setPreview(false);
+      }
+      setCode(invitation);
+      setSubmission(result);
+    } catch (error) {
+      setError(messageError(error, "초대 코드를 확인하지 못했어요. 다시 시도해 주세요."));
+      if (error instanceof ApiError && error.status === 400) await refreshContent();
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function save(messageId?: number) {
+    if (inFlight.current || status !== "OPEN" || refreshing || contentError) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = messageId === undefined
+        ? await api.submit(contentCode, code, draft)
+        : await api.reset(contentCode, code, messageId);
+      setSubmission(result);
+      setDraft("");
+      setPreview(false);
+    } catch (error) {
+      setError(messageError(error, "요청 결과를 확인하지 못해 제출 상태를 다시 확인했어요."));
+      const refresh = refreshContent();
+      try {
+        const current = await api.verify(contentCode, code);
+        setSubmission(current);
+        if (current.submitted || messageId !== undefined) {
+          setDraft("");
+          setPreview(false);
+        }
+      } catch (recoveryError) {
+        setSubmission(null);
+        setError(messageError(recoveryError, "제출 상태를 확인하려면 초대 코드를 다시 확인해 주세요."));
+      }
+      await refresh;
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  if (!status) return <ContentStateCard type="error" onHome={() => navigate("/")} />;
+  const phase = messagePhase(status);
+  const pending = busy || refreshing;
+  const actionsDisabled = pending || Boolean(contentError);
+  const statusFeedback = contentError && (
+    <div className="space-y-2">
+      <p role="alert" className="text-sm text-destructive">{contentError}</p>
+      <Button variant="outline" disabled={pending} onClick={refreshContent}>접수 상태 다시 확인</Button>
+    </div>
+  );
+
+  if (!submission) {
     return (
       <>
         <p className="mb-4 text-center text-sm font-bold text-primary">
-          메시지 뽑기 ·{" "}
-          {messagePhaseLabels[box.phase]}
+          메시지 뽑기 · {messagePhaseLabels[phase]}
         </p>
         <CodeInputCard
-          title={box.event.title}
-          description={box.event.question}
-          startAt={box.event.start}
-          endAt={box.event.end}
-          loading={false}
-          error={error || (typeof submission === "string" ? invitationError(submission) : "")}
-          initialValue={code || params.get("code") || ""}
-          messageHint={hint}
-          onSubmit={(raw) => {
-            const invitation = raw.toUpperCase();
-            const result = verifyMessageInvitation(contentCode, invitation);
-            if (typeof result === "string") {
-              setError(invitationError(result));
-              return;
-            }
-            setCode(invitation);
-            setError("");
-            setDraft("");
-            setPreview(false);
-            refresh();
-          }}
+          title={content.title}
+          description={content.description}
+          startAt={content.startAt}
+          endAt={content.endAt}
+          loading={busy}
+          error={error}
+          initialValue={code || sharedCode}
+          messageHint={hint ?? "주최자가 공유한 초대 코드를 입력해 주세요."}
+          onSubmit={verify}
         />
+        {statusFeedback}
       </>
     );
   }
   return (
     <section className="space-y-4">
       <header className="text-center">
-        <h1 className="text-2xl font-extrabold">{box.event.title}</h1>
-        <p className="mt-2 text-muted-foreground">{box.event.question}</p>
+        <h1 className="text-2xl font-extrabold">{content.title}</h1>
+        <p className="mt-2 text-muted-foreground">{content.description}</p>
       </header>
       <Card className="space-y-4 p-5 [&_h2]:text-xl [&_h2]:font-bold">
-        {box.phase === "scheduled" ? (
-          <h2>아직 접수 전이에요</h2>
-        ) : submission.submitted ? (
+        {submission.submitted ? (
           <>
             <MailCheck className="size-9 text-primary" />
             <h2>메시지를 보냈어요</h2>
-            {submission.canRewrite && (
+            {submission.canRewrite && status === "OPEN" && !refreshing && !contentError && (
               <AlertDialog key={submission.messageId}>
                 <AlertDialogTrigger asChild>
-                  <Button>새로 작성하기</Button>
+                  <Button disabled={actionsDisabled}>새로 작성하기</Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
@@ -123,13 +203,7 @@ export function MessageParticipant({ contentCode }: { contentCode: string }) {
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>취소</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => {
-                      if (resetMessageSubmission(contentCode, code, submission.messageId)) {
-                        setDraft("");
-                        setPreview(false);
-                      }
-                      refresh();
-                    }}>
+                    <AlertDialogAction disabled={actionsDisabled} onClick={() => void save(submission.messageId)}>
                       새로 작성하기
                     </AlertDialogAction>
                   </AlertDialogFooter>
@@ -137,7 +211,9 @@ export function MessageParticipant({ contentCode }: { contentCode: string }) {
               </AlertDialog>
             )}
           </>
-        ) : box.phase === "closed" ? (
+        ) : status === "SCHEDULED" ? (
+          <h2>아직 접수 전이에요</h2>
+        ) : status === "CLOSED" ? (
           <h2>메시지 접수가 마감됐어요</h2>
         ) : preview ? (
           <>
@@ -146,13 +222,10 @@ export function MessageParticipant({ contentCode }: { contentCode: string }) {
               {draft}
             </blockquote>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setPreview(false)}>
+              <Button variant="outline" disabled={pending} onClick={() => setPreview(false)}>
                 다시 작성
               </Button>
-              <Button onClick={() => {
-                if (submitMessage(contentCode, code, draft)) setDraft("");
-                setPreview(false);
-              }}>
+              <Button disabled={actionsDisabled || !valid} onClick={() => void save()}>
                 메시지 보내기
               </Button>
             </div>
@@ -181,11 +254,13 @@ export function MessageParticipant({ contentCode }: { contentCode: string }) {
                     : "공백 외에 한 글자 이상 입력해 주세요."}
               </p>
             )}
-            <Button disabled={!valid} onClick={() => setPreview(true)}>
+            <Button disabled={!valid || actionsDisabled} onClick={() => setPreview(true)}>
               메시지 미리보기
             </Button>
           </>
         )}
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {statusFeedback}
       </Card>
     </section>
   );

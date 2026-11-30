@@ -7,13 +7,15 @@ interface StateToggleButtonProps {
   checkedLabel: string;
   uncheckedLabel: string;
   className?: string;
+  disabled?: boolean;
 }
 
 const StateToggleButton = React.forwardRef<HTMLButtonElement, StateToggleButtonProps>(
-  ({ checked, onCheckedChange, checkedLabel, uncheckedLabel, className }, ref) => (
+  ({ checked, onCheckedChange, checkedLabel, uncheckedLabel, className, disabled }, ref) => (
     <button
       ref={ref}
       type="button"
+      disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
         "h-9 px-3 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0",
