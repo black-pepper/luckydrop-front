@@ -127,6 +127,36 @@ it("shows an invalid code error without offering to write", async () => {
   expect(screen.queryByRole("textbox", { name: "메시지 본문" })).toBeNull();
 });
 
+it("keeps the typed draft and shows field errors when a submit fails validation", async () => {
+  vi.mocked(verifyMessageInvitation).mockResolvedValue(unused);
+  vi.mocked(submitMessage).mockRejectedValue(new ApiError(400, "입력을 확인해 주세요", undefined, "VALIDATION_FAILED", {
+    body: "본문에 사용하지 못하는 문자가 있어요.",
+  }));
+  showParticipant();
+  verify();
+  await screen.findByRole("textbox", { name: "메시지 본문" });
+  prepare("보낼 본문");
+  fireEvent.click(button("메시지 보내기"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("본문에 사용하지 못하는 문자가 있어요.");
+  fireEvent.click(button("다시 작성"));
+  expect(screen.getByRole("textbox", { name: "메시지 본문" })).toHaveValue("보낼 본문");
+  expect(verifyMessageInvitation).toHaveBeenCalledTimes(1);
+});
+
+it("reloads the period and current submission after a stale open screen rejects a submit", async () => {
+  vi.mocked(verifyMessageInvitation).mockResolvedValue(unused);
+  vi.mocked(submitMessage).mockRejectedValue(new ApiError(400, "접수 마감", undefined, "CONTENT_EXPIRED"));
+  vi.mocked(getParticipantContentDetail).mockResolvedValue({ ...content, submissionStatus: "CLOSED" });
+  showParticipant();
+  verify();
+  await screen.findByRole("textbox", { name: "메시지 본문" });
+  prepare("보낼 본문");
+  fireEvent.click(button("메시지 보내기"));
+  expect(await screen.findByRole("heading", { name: "메시지 접수가 마감됐어요" })).toBeVisible();
+  expect(submitMessage).toHaveBeenCalledTimes(1);
+  expect(verifyMessageInvitation).toHaveBeenCalledTimes(2);
+});
+
 it("refreshes counts and received messages after a lost draw without showing a presumed result", async () => {
   const message = { messageId: 42, body: "<script>본문</script>", drawn: false, drawnAt: null };
   vi.mocked(getMessageSummary).mockResolvedValueOnce({

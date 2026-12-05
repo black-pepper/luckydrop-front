@@ -3,7 +3,7 @@ import type { MessageAccessResponse, MessageSummary, ReceivedMessage } from "./t
 
 function accessMessage(
   contentCode: string,
-  action: "message-access" | "my-message" | "my-message/reset",
+  action: "messages/verify" | "messages" | "messages/reset",
   payload: { invitationCode: string; body?: string; messageId?: number },
 ) {
   return request<MessageAccessResponse>(
@@ -13,15 +13,15 @@ function accessMessage(
 }
 
 export function verifyMessageInvitation(contentCode: string, invitationCode: string) {
-  return accessMessage(contentCode, "message-access", { invitationCode });
+  return accessMessage(contentCode, "messages/verify", { invitationCode });
 }
 
 export function submitMessage(contentCode: string, invitationCode: string, body: string) {
-  return accessMessage(contentCode, "my-message", { invitationCode, body });
+  return accessMessage(contentCode, "messages", { invitationCode, body });
 }
 
 export function resetMessageSubmission(contentCode: string, invitationCode: string, messageId: number) {
-  return accessMessage(contentCode, "my-message/reset", { invitationCode, messageId });
+  return accessMessage(contentCode, "messages/reset", { invitationCode, messageId });
 }
 
 function manageMessages<T>(contentCode: string, resource: string, method = "GET") {
@@ -32,7 +32,7 @@ function manageMessages<T>(contentCode: string, resource: string, method = "GET"
 }
 
 export function getMessageSummary(contentCode: string) {
-  return manageMessages<MessageSummary>(contentCode, "message-summary");
+  return manageMessages<MessageSummary>(contentCode, "messages/summary");
 }
 
 export function getReceivedMessages(contentCode: string) {
@@ -44,7 +44,7 @@ export function getReceivedMessage(contentCode: string, messageId: number) {
 }
 
 export function drawMessage(contentCode: string) {
-  return manageMessages<ReceivedMessage>(contentCode, "message-draws", "POST");
+  return manageMessages<ReceivedMessage>(contentCode, "messages/draw", "POST");
 }
 
 export function deleteMessage(contentCode: string, messageId: number) {

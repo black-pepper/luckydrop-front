@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import ContentStateCard from "@/components/draw/ContentStateCard";
-import { MESSAGE_MAX_LENGTH, messageError, messagePhase, messagePhaseLabels, validateMessage } from "@/lib/messageDraw";
+import { isUncertainWrite, MESSAGE_MAX_LENGTH, messageError, messagePhase, messagePhaseLabels, validateMessage } from "@/lib/messageDraw";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getParticipantContentDetail } from "@/api/client";
 import type { MessageAccessResponse, ParticipantContentDetailResponse } from "@/api/types";
@@ -126,7 +126,10 @@ export function MessageParticipant({ content: initialContent, api = messageApi, 
       setDraft("");
       setPreview(false);
     } catch (error) {
-      setError(messageError(error, "요청 결과를 확인하지 못해 제출 상태를 다시 확인했어요."));
+      const uncertain = isUncertainWrite(error);
+      setError(messageError(error, uncertain ? "요청 결과를 확인하지 못했어요." : "메시지 요청을 처리하지 못했어요."));
+      // Validation failures leave the current draft and submission state intact.
+      if (error instanceof ApiError && error.errorCode === "VALIDATION_FAILED") return;
       const refresh = refreshContent();
       try {
         const current = await api.verify(contentCode, code);

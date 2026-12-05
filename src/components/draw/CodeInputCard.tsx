@@ -57,7 +57,7 @@ const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, 
             value={code}
             onChange={(e) => setCode(messageHint ? e.target.value : filterCodeInput(e.target.value))}
             placeholder="참여 코드 입력"
-            maxLength={messageHint ? 100 : 10}
+            maxLength={messageHint ? undefined : 10}
             autoComplete={messageHint ? "off" : undefined}
             className={`w-full h-14 px-4 text-center text-lg font-bold tracking-widest rounded-2xl border-2 bg-card text-card-foreground placeholder:text-muted-foreground/50 placeholder:font-normal placeholder:tracking-normal focus:outline-none focus:ring-4 transition-all ${
               error

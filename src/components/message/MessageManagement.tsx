@@ -4,6 +4,7 @@ import {
   deleteMessage, drawMessage, getMessageSummary, getReceivedMessage, getReceivedMessages,
 } from "@/api/messageDraw";
 import type { ManageContentDetailResponse, MessageSummary, ReceivedMessage } from "@/api/types";
+import { ApiError } from "@/api/client";
 import { ManagementListItem, ManagementStatus } from "@/components/manage/ManagementListItem";
 import { ContentDetailHeader } from "@/components/manage/ContentDetailHeader";
 import { ContentInfoField } from "@/components/manage/ContentInfoField";
@@ -42,9 +43,11 @@ export function MessageManagement({ content }: { content: ManageContentDetailRes
   const selectedTab = useRef("info");
   const readVersion = useRef(0);
   const detailVersion = useRef(0);
+  const mounted = useRef(false);
   const shareLink = new URL(`/draw/${encodeURIComponent(contentCode)}`, window.location.origin).href;
 
   const refresh = useCallback(async () => {
+    if (!mounted.current) return;
     const version = ++readVersion.current;
     setLoading(true);
     setLoadError("");
@@ -57,6 +60,7 @@ export function MessageManagement({ content }: { content: ManageContentDetailRes
       setMessages(currentMessages);
     } catch (error) {
       if (version !== readVersion.current) return;
+      detailVersion.current += 1;
       setSummary(undefined);
       setMessages([]);
       setResult(undefined);
@@ -67,7 +71,14 @@ export function MessageManagement({ content }: { content: ManageContentDetailRes
     }
   }, [contentCode]);
 
-  useEffect(() => () => { readVersion.current += 1; }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      readVersion.current += 1;
+      detailVersion.current += 1;
+    };
+  }, []);
   useEffect(() => {
     if (!copied) return;
     const timer = window.setTimeout(() => setCopied(false), 1500);
@@ -102,17 +113,19 @@ export function MessageManagement({ content }: { content: ManageContentDetailRes
     }
   }
 
-  async function handleAction(action: () => Promise<void>, fallback: string, reload: boolean) {
-    if (inFlight.current) return;
+  async function handleAction(action: () => Promise<void>, fallback: string, reloadAfterAction: boolean) {
+    if (inFlight.current || !mounted.current) return;
     inFlight.current = true;
     setPending(true);
     setActionError("");
+    let resourceMissing = false;
     try {
       await action();
     } catch (error) {
       setActionError(manageMessageError(error, fallback));
+      resourceMissing = error instanceof ApiError && error.status === 404;
     } finally {
-      if (reload) await refresh();
+      if (reloadAfterAction || resourceMissing) await refresh();
       inFlight.current = false;
       setPending(false);
     }
@@ -126,7 +139,8 @@ export function MessageManagement({ content }: { content: ManageContentDetailRes
         setResult(await drawMessage(contentCode));
       } catch (error) {
         if (isUncertainWrite(error)) {
-          setActionError(manageMessageError(error, "추첨 결과를 확인하지 못했어요. 갱신된 받은 메시지를 확인해 주세요."));
+          const message = manageMessageError(error, "추첨 결과를 확인하지 못했어요.");
+          setActionError(`${message} 갱신된 받은 메시지를 확인해 주세요.`);
           return;
         }
         throw error;

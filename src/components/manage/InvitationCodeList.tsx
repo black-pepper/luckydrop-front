@@ -62,7 +62,6 @@ export const InvitationCodeFormCard: React.FC<{
             className="font-mono"
             placeholder="예: LUCKY-001"
             value={form.code}
-            maxLength={singleUse ? 100 : undefined}
             disabled={saving || disabled}
             onChange={(e) => onChange({ ...form, code: singleUse ? e.target.value : filterCodeInput(e.target.value) })}
           />

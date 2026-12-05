@@ -22,8 +22,10 @@ export function MessageCodes({ contentCode, active }: { contentCode: string; act
   const [copied, setCopied] = useState<number | null>(null);
   const inFlight = useRef(false);
   const readVersion = useRef(0);
+  const mounted = useRef(false);
 
   const refresh = useCallback(async () => {
+    if (!mounted.current) return;
     const version = ++readVersion.current;
     setLoading(true);
     setLoadError("");
@@ -32,6 +34,7 @@ export function MessageCodes({ contentCode, active }: { contentCode: string; act
       if (version !== readVersion.current) return;
       setRows(list);
       setEdit((current) => current && list.some((row) => row.id === current.id) ? current : null);
+      return list;
     } catch (error) {
       if (version !== readVersion.current) return;
       setRows([]);
@@ -43,29 +46,46 @@ export function MessageCodes({ contentCode, active }: { contentCode: string; act
   }, [contentCode]);
 
   useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      readVersion.current += 1;
+    };
+  }, []);
+  useEffect(() => {
     if (!active) return;
-    queueMicrotask(() => { if (!inFlight.current) void refresh(); });
+    let ignore = false;
+    queueMicrotask(() => { if (!ignore && !inFlight.current) void refresh(); });
+    return () => { ignore = true; };
   }, [active, refresh]);
-  useEffect(() => () => { readVersion.current += 1; }, []);
   useEffect(() => {
     if (copied === null) return;
     const timer = window.setTimeout(() => setCopied(null), 1500);
     return () => window.clearTimeout(timer);
   }, [copied]);
 
-  async function run(action: () => Promise<void>, fallback: string, write = false) {
+  async function run(
+    action: () => Promise<void>,
+    fallback: string,
+    write = false,
+    reconcile?: (list: ManageInvitationCodeResponse[]) => void,
+  ) {
     if (inFlight.current || loading) return;
     inFlight.current = true;
     setPending(true);
     setError("");
+    let uncertain = false;
     try {
       await action();
-      if (write) await refresh();
     } catch (error) {
-      const uncertain = write && isUncertainWrite(error);
-      setError(manageMessageError(error, uncertain ? "요청 결과가 불분명해 코드 목록을 다시 불러왔어요." : fallback));
-      if (write) await refresh();
+      uncertain = write && isUncertainWrite(error);
+      const message = manageMessageError(error, fallback);
+      setError(uncertain ? `${message} 갱신된 코드 목록에서 반영 여부를 확인해 주세요.` : message);
     } finally {
+      if (write) {
+        const current = await refresh();
+        if (uncertain && current && mounted.current) reconcile?.(current);
+      }
       inFlight.current = false;
       setPending(false);
     }
@@ -73,8 +93,8 @@ export function MessageCodes({ contentCode, active }: { contentCode: string; act
 
   function addCode() {
     if (!add) return;
-    const code = add.code.trim();
-    if (!code || code.length > 100) {
+    const code = add.code.trim().toUpperCase();
+    if (!code || Array.from(code).length > 100) {
       setError("코드를 1~100자로 입력해 주세요.");
       return;
     }
@@ -83,11 +103,12 @@ export function MessageCodes({ contentCode, active }: { contentCode: string; act
         contentCode,
         code,
         name: add.name.trim(),
-        allowedDrawCount: 1,
         expiresAt: add.expiresAt ? new Date(add.expiresAt).toISOString() : null,
       });
       setAdd(null);
-    }, "추첨 코드를 추가하지 못했어요.", true);
+    }, "추첨 코드를 추가하지 못했어요.", true, (list) => {
+      if (list.some((row) => row.code === code)) setAdd(null);
+    });
   }
 
   return (
@@ -151,10 +172,18 @@ export function MessageCodes({ contentCode, active }: { contentCode: string; act
               title="추첨 코드 수정"
               form={edit.form}
               onChange={(form) => setEdit({ ...edit, form })}
-              onSave={() => void run(async () => {
-                await updateManageInvitationCode(edit.id, { name: edit.form.name.trim(), active: edit.form.active });
-                setEdit(null);
-              }, "추첨 코드를 수정하지 못했어요.", true)}
+              onSave={() => {
+                const { id, form } = edit;
+                const payload = { name: form.name, active: form.active };
+                void run(async () => {
+                  await updateManageInvitationCode(id, payload);
+                  setEdit(null);
+                }, "추첨 코드를 수정하지 못했어요.", true, (list) => {
+                  if (list.some((row) => row.id === id && row.name === payload.name && row.active === payload.active)) {
+                    setEdit(null);
+                  }
+                });
+              }}
               onCancel={() => { setEdit(null); setError(""); }}
               saving={pending}
               disabled={loading || Boolean(loadError)}

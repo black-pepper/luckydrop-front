@@ -36,6 +36,13 @@ interface RewardRow {
 }
 interface CodeRow { id: number; code: string; name: string; allowedDrawCount: string }
 type ValidationErrors = Record<string, string>;
+type MessageCreationAttempt = {
+  type: "MESSAGEBOX";
+  title: string;
+  description: string;
+  startAt: string | null;
+  endAt: string | null;
+};
 
 const initialRewards: RewardRow[] = [
   { id: 1, name: "교환권", weight: "10", poolCount: "5", stock: "12", imageUrl: "https://placehold.co/120x120/e2e8f0/64748b?text=☕", unlimited: false, allowDuplicateReward: true, active: true },
@@ -79,7 +86,12 @@ const CreateContent: React.FC = () => {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const messageWrite = useRef(false);
   const mounted = useRef(false);
-  const [recovery, setRecovery] = useState<{ candidates: ManageContentResponse[]; checked: boolean }>();
+  const [recovery, setRecovery] = useState<{
+    payload: MessageCreationAttempt;
+    attemptedAt: number;
+    candidates: ManageContentResponse[];
+    checked: boolean;
+  }>();
   const [validationErrors, setValidationErrors] = useState<ValidationErrors>({});
 
   useEffect(() => {
@@ -195,6 +207,33 @@ const CreateContent: React.FC = () => {
     }
   };
 
+  async function checkCreation(payload: MessageCreationAttempt, attemptedAt: number) {
+    try {
+      const current = await getManageContents();
+      if (!mounted.current) return;
+      const candidates = current.filter((item) =>
+        item.type === payload.type && item.title === payload.title && item.description === payload.description &&
+        (item.startAt ? Date.parse(item.startAt) : null) === (payload.startAt ? Date.parse(payload.startAt) : null) &&
+        (item.endAt ? Date.parse(item.endAt) : null) === (payload.endAt ? Date.parse(payload.endAt) : null) &&
+        Date.parse(item.createdAt) >= attemptedAt - 60_000);
+      setRecovery({ payload, attemptedAt, checked: true, candidates });
+    } catch {
+      if (mounted.current) setRecovery({ payload, attemptedAt, checked: false, candidates: [] });
+    }
+  }
+
+  async function recheckCreation() {
+    if (!recovery || messageWrite.current) return;
+    messageWrite.current = true;
+    setSubmitting(true);
+    try {
+      await checkCreation(recovery.payload, recovery.attemptedAt);
+    } finally {
+      messageWrite.current = false;
+      setSubmitting(false);
+    }
+  }
+
   const handleSubmit = async () => {
     const step2Errors = validateStep(2);
     if (isMessage) {
@@ -204,7 +243,7 @@ const CreateContent: React.FC = () => {
       messageWrite.current = true;
       setSubmitting(true);
       setSubmitError(null);
-      const payload = {
+      const payload: MessageCreationAttempt = {
         type: "MESSAGEBOX",
         title: title.trim(),
         description: description.trim(),
@@ -220,19 +259,7 @@ const CreateContent: React.FC = () => {
         if (error instanceof ApiError && error.fieldErrors) setValidationErrors(error.fieldErrors);
         if (isUncertainWrite(error)) {
           setSubmitError(manageMessageError(error, "생성 요청의 결과를 확인하지 못했어요."));
-          try {
-            const current = await getManageContents();
-            setRecovery({
-              checked: true,
-              candidates: current.filter((item) =>
-                item.type === payload.type && item.title === payload.title && item.description === payload.description &&
-                (item.startAt ? Date.parse(item.startAt) : null) === (payload.startAt ? Date.parse(payload.startAt) : null) &&
-                (item.endAt ? Date.parse(item.endAt) : null) === (payload.endAt ? Date.parse(payload.endAt) : null) &&
-                Date.parse(item.createdAt) >= attemptedAt - 60_000),
-            });
-          } catch {
-            setRecovery({ checked: false, candidates: [] });
-          }
+          await checkCreation(payload, attemptedAt);
         } else {
           setSubmitError(manageMessageError(error, "콘텐츠를 생성하지 못했어요."));
         }
@@ -682,7 +709,10 @@ const CreateContent: React.FC = () => {
               {item.title} ({item.code})
             </Link>
           ))}
-          <Link className="underline" to="/manage">내 콘텐츠 확인</Link>
+          <div className="flex items-center gap-3">
+            <Button variant="outline" size="sm" disabled={submitting} onClick={recheckCreation}>목록 다시 확인</Button>
+            <Link className="underline" to="/manage">내 콘텐츠 확인</Link>
+          </div>
         </div>
       )}
       {/* Navigation */}

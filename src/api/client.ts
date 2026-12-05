@@ -186,14 +186,15 @@ export async function getParticipantContentDetail(
   contentCode: string
 ): Promise<ParticipantContentDetailResponse> {
   return request<ParticipantContentDetailResponse>(
-    `/api/draw/contents/${encodeURIComponent(contentCode)}`
+    `/api/draw/contents/${encodeURIComponent(contentCode)}`,
+    { cache: "no-store" },
   );
 }
 
 // ── Manage Content API ─────────────────────────────────────────────────────
 
 export async function getManageContents(): Promise<ManageContentResponse[]> {
-  return authRequest<ManageContentResponse[]>("/api/manage/contents");
+  return authRequest<ManageContentResponse[]>("/api/manage/contents", { cache: "no-store" });
 }
 
 export async function createManageContent(
@@ -209,7 +210,8 @@ export async function getManageContentDetail(
   contentCode: string
 ): Promise<ManageContentDetailResponse> {
   return authRequest<ManageContentDetailResponse>(
-    `/api/manage/contents/${encodeURIComponent(contentCode)}`
+    `/api/manage/contents/${encodeURIComponent(contentCode)}`,
+    { cache: "no-store" },
   );
 }
 
