@@ -1,6 +1,10 @@
+import { manageMessageError } from "@/lib/messageDraw";
+import { ManagementListItem, ManagementAction, ManagementStatus } from "@/components/manage/ManagementListItem";
 import React, { useState, useEffect } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { format } from "date-fns";
+import { MessageManagement } from "@/components/message/MessageManagement";
+import { InvitationCodeList, InvitationCodeFormCard, type InvitationCodeFormState } from "@/components/manage/InvitationCodeList";
 import ManageLayout from "@/components/manage/ManageLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -16,10 +20,12 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Copy, ArrowLeft, Pencil, Plus, Trash2, X, Check, ImagePlus, Save, CalendarIcon, Search, RotateCcw, ChevronDown } from "lucide-react";
+import { Pencil, Plus, Trash2, X, Check, ImagePlus, Save, CalendarIcon, Search, RotateCcw, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { generateCode } from "@/lib/utils";
-import { getContentTypeLabel } from "@/lib/contentTypeConstants";
+import { generateCode, getErrorMessage } from "@/lib/utils";
+import { isDigitsOnly, parseNonNegativeInteger, parsePositiveInteger } from "@/lib/formValidation";
+import { ContentInfoField } from "@/components/manage/ContentInfoField";
+import { ContentDetailHeader } from "@/components/manage/ContentDetailHeader";
 import { type DrawMode, drawModeMeta } from "@/components/manage/draw-mode";
 import ModeChangeWarningModal from "@/components/manage/ModeChangeWarningModal";
 import {
@@ -69,13 +75,6 @@ interface RequestState<Key> {
 
 // ── Local form types ────────────────────────────────────────────────────────
 
-interface InvitationCodeFormState {
-  code: string;
-  name: string;
-  allowedDrawCount: string;
-  active: boolean;
-}
-
 const emptyCodeForm = (): InvitationCodeFormState => ({
   code: "", name: "", allowedDrawCount: "", active: true,
 });
@@ -116,44 +115,6 @@ const fromApiReward = (r: ManageRewardResponse): RewardFormState => ({
   active: r.active,
 });
 
-const isDigitsOnly = (value: string) => /^\d*$/.test(value);
-
-const parsePositiveInteger = (value: string) => {
-  const trimmed = value.trim();
-  if (trimmed.length === 0) {
-    return { kind: "empty" as const };
-  }
-
-  if (!/^\d+$/.test(trimmed)) {
-    return { kind: "invalid" as const };
-  }
-
-  const parsed = Number(trimmed);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
-    return { kind: "nonPositive" as const };
-  }
-
-  return { kind: "valid" as const, value: parsed };
-};
-
-const parseNonNegativeInteger = (value: string) => {
-  const trimmed = value.trim();
-  if (trimmed.length === 0) {
-    return { kind: "empty" as const };
-  }
-
-  if (!/^\d+$/.test(trimmed)) {
-    return { kind: "invalid" as const };
-  }
-
-  const parsed = Number(trimmed);
-  if (!Number.isInteger(parsed) || parsed < 0) {
-    return { kind: "negative" as const };
-  }
-
-  return { kind: "valid" as const, value: parsed };
-};
-
 const getPositiveIntegerError = (value: string, emptyMessage: string, invalidMessage: string) => {
   const parsed = parsePositiveInteger(value);
   if (parsed.kind === "empty") return emptyMessage;
@@ -166,21 +127,6 @@ const getNonNegativeIntegerError = (value: string, emptyMessage: string, invalid
   if (parsed.kind === "empty") return emptyMessage;
   if (parsed.kind !== "valid") return invalidMessage;
   return null;
-};
-
-const getErrorMessage = (error: unknown, fallback: string) => {
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  if (typeof error === "object" && error !== null && "message" in error) {
-    const message = error.message;
-    if (typeof message === "string") {
-      return message;
-    }
-  }
-
-  return fallback;
 };
 
 // ── RewardFormCard ──────────────────────────────────────────────────────────
@@ -329,95 +275,14 @@ const RewardFormCard: React.FC<{
   </Card>
 );
 
-// ── InvitationCodeFormCard ──────────────────────────────────────────────────
-
-const InvitationCodeFormCard: React.FC<{
-  title: string;
-  form: InvitationCodeFormState;
-  onChange: (f: InvitationCodeFormState) => void;
-  onSave: () => void;
-  onCancel: () => void;
-  saving?: boolean;
-  error?: string | null;
-  isEdit?: boolean;
-}> = ({ title, form, onChange, onSave, onCancel, saving, error, isEdit }) => (
-  <Card className="border border-primary/30 bg-muted/20">
-    <CardContent className="p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold text-foreground">{title}</p>
-        {isEdit && (
-          <StateToggleButton
-            checked={form.active}
-            onCheckedChange={(v) => onChange({ ...form, active: v })}
-            checkedLabel="활성화"
-            uncheckedLabel="비활성화"
-            className="h-7"
-          />
-        )}
-      </div>
-      {!isEdit && (
-        <div className="space-y-1.5">
-          <Label className="text-sm">코드</Label>
-          <Input 
-            className="font-mono" 
-            placeholder="예: LUCKY-001" 
-            value={form.code} 
-            onChange={(e) => {
-              const value = e.target.value;
-              // 대문자, 소문자, 숫자, 하이픈(-), 언더스코어(_)만 허용
-              const filteredValue = value.replace(/[^A-Za-z0-9-_]/g, "");
-              onChange({ ...form, code: filteredValue });
-            }} 
-          />
-        </div>
-      )}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5">
-          <Label className="text-sm">참여자 이름</Label>
-          <Input placeholder="참여자 이름" value={form.name} onChange={(e) => onChange({ ...form, name: e.target.value })} />
-        </div>
-        <div className="space-y-1.5">
-          <Label className="text-sm">허용 횟수</Label>
-          <Input
-            type="number"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            placeholder="1"
-            value={form.allowedDrawCount}
-            onChange={(e) => {
-              const value = e.target.value;
-              if (!isDigitsOnly(value)) return;
-              onChange({ ...form, allowedDrawCount: value });
-            }}
-          />
-        </div>
-      </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      <div className="flex gap-2 pt-1 justify-end">
-        <Button size="sm" className="gap-1" onClick={onSave} disabled={saving}>
-          <Check className="h-3.5 w-3.5" /> {saving ? "저장 중..." : "저장"}
-        </Button>
-        <Button size="sm" variant="outline" className="gap-1" onClick={onCancel} disabled={saving}>
-          <X className="h-3.5 w-3.5" /> 취소
-        </Button>
-      </div>
-    </CardContent>
-  </Card>
-);
-
 // ── ManageContent ───────────────────────────────────────────────────────────
 
-const ManageContent: React.FC = () => {
-  const { contentCode } = useParams<{ contentCode: string }>();
+const RewardManagement = ({ initialContent }: { initialContent: ManageContentDetailResponse }) => {
+  const contentCode = initialContent.code;
   const navigate = useNavigate();
 
   // Content state
-  const [content, setContent] = useState<ManageContentDetailResponse | null>(null);
-  const [contentRequest, setContentRequest] = useState<RequestState<string>>({
-    key: contentCode ?? null,
-    settled: false,
-    error: null,
-  });
+  const [content, setContent] = useState(initialContent);
   const [copied, setCopied] = useState(false);
   const [copiedCodeId, setCopiedCodeId] = useState<number | null>(null);
 
@@ -513,10 +378,6 @@ const ManageContent: React.FC = () => {
       ].join("|")
     : null;
 
-  const loading = contentCode
-    ? contentRequest.key !== contentCode || !contentRequest.settled
-    : false;
-  const error = contentRequest.key === contentCode ? contentRequest.error : null;
   const rewardsLoading = contentCode
     ? rewardsRequest.key !== contentCode || !rewardsRequest.settled
     : false;
@@ -529,34 +390,6 @@ const ManageContent: React.FC = () => {
     ? drawResultsRequest.key !== drawResultsRequestKey || !drawResultsRequest.settled
     : false;
   const drawResultsError = drawResultsRequest.key === drawResultsRequestKey ? drawResultsRequest.error : null;
-
-  useEffect(() => {
-    if (!contentCode) return;
-    let ignore = false;
-
-    getManageContentDetail(contentCode)
-      .then((data) => {
-        if (ignore) return;
-        setContent(data);
-        setEditTitle(data.title);
-        setEditDescription(data.description);
-        setEditStartAt(data.startAt ? data.startAt.slice(0, 16) : "");
-        setEditEndAt(data.endAt ? data.endAt.slice(0, 16) : "");
-        setContentRequest({ key: contentCode, settled: true, error: null });
-      })
-      .catch((e) => {
-        if (ignore) return;
-        setContentRequest({
-          key: contentCode,
-          settled: true,
-          error: e.message ?? "콘텐츠를 불러오지 못했습니다",
-        });
-      });
-
-    return () => {
-      ignore = true;
-    };
-  }, [contentCode]);
 
   useEffect(() => {
     if (!contentCode) return;
@@ -980,39 +813,11 @@ const ManageContent: React.FC = () => {
     }
   };
 
-  if (loading) {
-    return <ManageLayout><p className="text-center text-muted-foreground py-20">불러오는 중...</p></ManageLayout>;
-  }
-
-  if (error || !content) {
-    return <ManageLayout><p className="text-center text-destructive py-20">{error ?? "콘텐츠를 찾을 수 없습니다"}</p></ManageLayout>;
-  }
-
   return (
     <>
     <ManageLayout>
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-        <div className="flex items-center gap-3">
-          <Link to="/manage">
-            <Button size="icon" variant="ghost"><ArrowLeft className="h-4 w-4" /></Button>
-          </Link>
-          <div>
-            <h1 className="text-xl font-bold text-foreground">{content.title}</h1>
-            <div className="flex items-center gap-2 mt-0.5">
-              <Badge variant="outline">{getContentTypeLabel(content.type)}</Badge>
-              <span className="text-xs text-muted-foreground font-mono">{content.code}</span>
-            </div>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 bg-muted rounded-md px-3 py-1.5 text-xs max-w-full overflow-hidden">
-          <span className="truncate text-muted-foreground">{shareLink}</span>
-          <Button size="sm" variant="ghost" className="shrink-0 h-7 px-2" onClick={handleCopy}>
-            <Copy className="h-3.5 w-3.5 mr-1" />
-            {copied ? "복사됨" : "복사"}
-          </Button>
-        </div>
-      </div>
+      <ContentDetailHeader title={content.title} type={content.type} code={content.code}
+        shareLink={shareLink} copied={copied} onCopy={handleCopy} />
 
       {/* Tabs */}
       <Tabs defaultValue="info">
@@ -1036,63 +841,50 @@ const ManageContent: React.FC = () => {
               )}
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="space-y-1.5">
-                <Label className="text-sm pl-1">콘텐츠 이름</Label>
-                {isEditingInfo ? (
+              <ContentInfoField
+                label="콘텐츠 이름"
+                value={content.title}
+                editor={isEditingInfo ? (
                   <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="콘텐츠 이름" />
-                ) : (
-                  <p className="text-sm text-foreground bg-muted/30 rounded-md px-3 py-2">{content.title}</p>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-sm pl-1">설명</Label>
-                {isEditingInfo ? (
+                ) : undefined}
+              />
+              <ContentInfoField
+                label="설명"
+                value={content.description}
+                editor={isEditingInfo ? (
                   <Textarea
                     value={editDescription}
                     onChange={(e) => setEditDescription(e.target.value)}
                     placeholder="콘텐츠 설명"
                     className="min-h-[80px]"
                   />
-                ) : (
-                  <p className="text-sm text-foreground bg-muted/30 rounded-md px-3 py-2">{content.description}</p>
-                )}
-              </div>
+                ) : undefined}
+              />
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label className="text-sm pl-1">시작일 <span className="text-muted-foreground text-xs">(선택)</span></Label>
-                  {isEditingInfo ? (
+                <ContentInfoField
+                  label={<>시작일 <span className="text-muted-foreground text-xs">(선택)</span></>}
+                  value={content.startAt ? new Date(content.startAt).toLocaleString("ko-KR") : "—"}
+                  editor={isEditingInfo ? (
                     <Input
                       type="datetime-local"
                       value={editStartAt}
                       onChange={(e) => setEditStartAt(e.target.value)}
                     />
-                  ) : (
-                    <p className="text-sm text-foreground bg-muted/30 rounded-md px-3 py-2">
-                      {content.startAt ? new Date(content.startAt).toLocaleString("ko-KR") : "—"}
-                    </p>
-                  )}
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-sm pl-1">종료일 <span className="text-muted-foreground text-xs">(선택)</span></Label>
-                  {isEditingInfo ? (
+                  ) : undefined}
+                />
+                <ContentInfoField
+                  label={<>종료일 <span className="text-muted-foreground text-xs">(선택)</span></>}
+                  value={content.endAt ? new Date(content.endAt).toLocaleString("ko-KR") : "—"}
+                  editor={isEditingInfo ? (
                     <Input
                       type="datetime-local"
                       value={editEndAt}
                       onChange={(e) => setEditEndAt(e.target.value)}
                     />
-                  ) : (
-                    <p className="text-sm text-foreground bg-muted/30 rounded-md px-3 py-2">
-                      {content.endAt ? new Date(content.endAt).toLocaleString("ko-KR") : "—"}
-                    </p>
-                  )}
-                </div>
+                  ) : undefined}
+                />
               </div>
-              <div className="space-y-1.5">
-                <Label className="text-sm pl-1">생성일</Label>
-                <p className="text-sm text-muted-foreground bg-muted/30 rounded-md px-3 py-2">
-                  {new Date(content.createdAt).toLocaleString("ko-KR")}
-                </p>
-              </div>
+              <ContentInfoField label="생성일" value={new Date(content.createdAt).toLocaleString("ko-KR")} muted />
               {saveError && <p className="text-sm text-destructive">{saveError}</p>}
               {isEditingInfo ? (
                 <div className="flex gap-2 pt-2 justify-end">
@@ -1180,7 +972,8 @@ const ManageContent: React.FC = () => {
                     mode={drawMode}
                   />
                 ) : (
-                  <div key={r.id} className="flex items-center gap-3 p-3 rounded-lg border border-border bg-muted/30">
+                  <ManagementListItem key={r.id} actions={<><ManagementAction label="보상 수정" onClick={() => { setEditingRewardId(r.id); setEditRewardForm(fromApiReward(r)); setEditRewardError(null); }}><Pencil className="h-4 w-4" /></ManagementAction><ManagementAction label="보상 삭제" onClick={() => handleDeleteReward(r.id)}><Trash2 className="h-4 w-4 text-destructive" /></ManagementAction></>}>
+                    <div className="flex min-w-0 items-center gap-3">
                     <div className="shrink-0 w-12 h-12 rounded-md border border-dashed border-border bg-muted flex items-center justify-center overflow-hidden">
                       {r.imageUrl ? (
                         <img src={r.imageUrl} alt={r.name} className="w-full h-full object-cover" />
@@ -1190,7 +983,7 @@ const ManageContent: React.FC = () => {
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <p className="text-sm font-medium text-foreground truncate">{r.name}</p>
+                        <p className="text-sm font-semibold text-foreground break-all">{r.name}</p>
                         {!r.active && <Badge variant="secondary" className="text-[10px] px-1.5 py-0 shrink-0">비활성</Badge>}
                       </div>
                       <div className="flex gap-3 mt-0.5 text-xs text-muted-foreground flex-wrap">
@@ -1203,18 +996,11 @@ const ManageContent: React.FC = () => {
                         {r.poolCount === null && (
                           <span>재고 <span className="font-medium text-foreground">{r.stock == null ? "무제한" : `${r.stock}개`}</span></span>
                         )}
-                        {r.allowDuplicateReward && <Badge variant="outline" className="text-[10px] px-1.5 py-0">중복허용</Badge>}
+                        {r.allowDuplicateReward && <ManagementStatus>중복허용</ManagementStatus>}
                       </div>
                     </div>
-                    <div className="flex gap-1 shrink-0">
-                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setEditingRewardId(r.id); setEditRewardForm(fromApiReward(r)); setEditRewardError(null); }}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => handleDeleteReward(r.id)}>
-                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                      </Button>
                     </div>
-                  </div>
+                  </ManagementListItem>
                 )
               )}
             </CardContent>
@@ -1224,103 +1010,48 @@ const ManageContent: React.FC = () => {
 
         {/* ── Codes ── */}
         <TabsContent value="codes">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-base">추첨 코드 목록</CardTitle>
-              {!showAddCodeForm && (
-                <Button size="sm" variant="outline" className="gap-1" onClick={() => { setShowAddCodeForm(true); setAddCodeForm({ ...emptyCodeForm(), code: generateCode() }); setAddCodeError(null); }}>
-                  <Plus className="h-3.5 w-3.5" /> 추가
-                </Button>
-              )}
-            </CardHeader>
-            <CardContent className="space-y-3 pt-2">
-              {showAddCodeForm && (
-                <InvitationCodeFormCard
-                  title="새 추첨 코드 추가"
-                  form={addCodeForm}
-                  onChange={setAddCodeForm}
-                  onSave={handleAddCode}
-                  onCancel={() => { setShowAddCodeForm(false); setAddCodeError(null); }}
-                  saving={addingCode}
-                  error={addCodeError}
-                />
-              )}
-              {inviteCodesLoading && (
-                <p className="text-center text-muted-foreground py-6 text-sm">불러오는 중...</p>
-              )}
-              {!inviteCodesLoading && inviteCodesError && (
-                <p className="text-center text-destructive py-6 text-sm">{inviteCodesError}</p>
-              )}
-              {!inviteCodesLoading && !inviteCodesError && (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[600px] text-sm">
-                    <thead>
-                      <tr className="border-b text-left text-muted-foreground">
-                        <th className="px-5 py-2">코드</th>
-                        <th className="px-5 py-2">이름</th>
-                        <th className="px-5 py-2 text-center">허용/사용</th>
-                        <th className="px-5 py-2 text-center">남은 횟수</th>
-                        <th className="px-5 py-2 text-center">활성</th>
-                        <th className="px-5 py-2" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {inviteCodes.length === 0 && (
-                        <tr>
-                          <td colSpan={6} className="px-5 py-6 text-center text-muted-foreground">등록된 추첨 코드가 없습니다</td>
-                        </tr>
-                      )}
-                      {inviteCodes.map((c) =>
-                        editingCodeId === c.id ? (
-                          <tr key={c.id}>
-                            <td colSpan={6} className="px-3 py-2">
-                              <InvitationCodeFormCard
-                                title="추첨 코드 수정"
-                                form={editCodeForm}
-                                onChange={setEditCodeForm}
-                                onSave={handleUpdateCode}
-                                onCancel={() => { setEditingCodeId(null); setEditCodeError(null); }}
-                                saving={editingCode}
-                                error={editCodeError}
-                                isEdit
-                              />
-                            </td>
-                          </tr>
-                        ) : (
-                          <tr key={c.id} className="border-b last:border-0">
-                            <td className="px-5 py-2.5 font-mono text-xs text-foreground">{c.code}</td>
-                            <td className="px-5 py-2.5 text-foreground">{c.name || "—"}</td>
-                            <td className="px-5 py-2.5 text-center text-muted-foreground">
-                              {c.allowedDrawCount} / {c.usedDrawCount}
-                            </td>
-                            <td className="px-5 py-2.5 text-center">
-                              <Badge variant={c.remainingCount > 0 ? "default" : "secondary"}>{c.remainingCount}</Badge>
-                            </td>
-                            <td className="px-5 py-2.5 text-center">
-                              <Badge variant={c.active ? "default" : "secondary"}>{c.active ? "활성" : "비활성"}</Badge>
-                            </td>
-                            <td className="px-3 py-2">
-                              <div className="flex gap-1 justify-end">
-                                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleCopyCodeLink(c.code, c.id)}>
-                                  {copiedCodeId === c.id ? <Check className="h-3.5 w-3.5 text-primary" /> : <Copy className="h-3.5 w-3.5" />}
-                                </Button>
-                                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => { setEditingCodeId(c.id); setEditCodeForm(fromApiCode(c)); setEditCodeError(null); }}>
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleDeleteCode(c.id)}>
-                                  <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                                </Button>
-                              </div>
-                            </td>
-                          </tr>
-                        )
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <InvitationCodeList
+            inviteCodes={inviteCodes}
+            inviteCodesLoading={inviteCodesLoading}
+            inviteCodesError={inviteCodesError}
+            editingCodeId={editingCodeId}
+            copiedCodeId={copiedCodeId}
+            onAdd={() => {
+              setShowAddCodeForm(true);
+              setAddCodeForm({ ...emptyCodeForm(), code: generateCode() });
+              setAddCodeError(null);
+            }}
+            onEdit={(code) => {
+              setEditingCodeId(code.id);
+              setEditCodeForm(fromApiCode(code));
+              setEditCodeError(null);
+            }}
+            onCopy={(code) => handleCopyCodeLink(code.code, code.id)}
+            onDelete={(code) => handleDeleteCode(code.id)}
+            addForm={showAddCodeForm && (
+              <InvitationCodeFormCard
+                title="새 추첨 코드 추가"
+                form={addCodeForm}
+                onChange={setAddCodeForm}
+                onSave={handleAddCode}
+                onCancel={() => { setShowAddCodeForm(false); setAddCodeError(null); }}
+                saving={addingCode}
+                error={addCodeError}
+              />
+            )}
+            editForm={
+              <InvitationCodeFormCard
+                title="추첨 코드 수정"
+                form={editCodeForm}
+                onChange={setEditCodeForm}
+                onSave={handleUpdateCode}
+                onCancel={() => { setEditingCodeId(null); setEditCodeError(null); }}
+                saving={editingCode}
+                error={editCodeError}
+                isEdit
+              />
+            }
+          />
         </TabsContent>
 
         {/* ── Results ── */}
@@ -1608,4 +1339,33 @@ const ManageContent: React.FC = () => {
   );
 };
 
-export default ManageContent;
+function ManageContentByCode({ contentCode }: { contentCode: string }) {
+  const [detail, setDetail] = useState<ManageContentDetailResponse>();
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let ignore = false;
+    getManageContentDetail(contentCode).then(
+      (content) => { if (!ignore) setDetail(content); },
+      (error) => { if (!ignore) setError(manageMessageError(error, "콘텐츠를 불러오지 못했습니다.")); },
+    );
+    return () => { ignore = true; };
+  }, [contentCode]);
+
+  if (detail?.type === "MESSAGEBOX") {
+    return <ManageLayout><MessageManagement content={detail} /></ManageLayout>;
+  }
+  if (detail) return <RewardManagement initialContent={detail} />;
+  return (
+    <ManageLayout>
+      {error
+        ? <p role="alert" className="py-20 text-center text-destructive">{error}</p>
+        : <p className="py-20 text-center text-muted-foreground">불러오는 중...</p>}
+    </ManageLayout>
+  );
+}
+
+export default function ManageContent() {
+  const { contentCode = "" } = useParams();
+  return <ManageContentByCode key={contentCode} contentCode={contentCode} />;
+}

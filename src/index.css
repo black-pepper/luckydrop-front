@@ -84,9 +84,6 @@
   .animate-float {
     animation: float 3s ease-in-out infinite;
   }
-  .animate-confetti {
-    animation: confetti 0.8s ease-out forwards;
-  }
 }
 
 @keyframes shake {
@@ -116,9 +113,4 @@
 @keyframes float {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-8px); }
-}
-
-@keyframes confetti {
-  0% { opacity: 1; transform: translateY(0) scale(1); }
-  100% { opacity: 0; transform: translateY(-60px) scale(0.5); }
 }

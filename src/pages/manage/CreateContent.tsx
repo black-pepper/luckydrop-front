@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import ManageLayout from "@/components/manage/ManageLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,15 +9,18 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { StateToggleButton } from "@/components/ui/state-toggle-button";
 import { Trash2, Plus, ArrowLeft, ArrowRight, Gift, HelpCircle, MessageSquare, ImagePlus } from "lucide-react";
-import { createManageContent, createManageRewards, createManageInvitationCodesBatch } from "@/api/client";
+import { ApiError, createManageContent, createManageRewards, createManageInvitationCodesBatch, getManageContents } from "@/api/client";
+import { isUncertainWrite, manageMessageError } from "@/lib/messageDraw";
+import type { ManageContentResponse } from "@/api/types";
 import { generateCode } from "@/lib/utils";
-import type { ContentType } from "@/data/manageMockData";
+import { filterCodeInput, isDigitsOnly, parseNonNegativeInteger, parsePositiveInteger } from "@/lib/formValidation";
+import type { ContentType } from "@/lib/contentTypeConstants";
 import DrawModeTabs, { type DrawMode } from "@/components/manage/DrawModeTabs";
 
 const typeOptions: { value: ContentType; label: string; icon: React.ReactNode; desc: string; disabled?: boolean }[] = [
   { value: "DRAW", label: "뽑기", icon: <Gift className="h-7 w-7" />, desc: "보상을 설정하고 참여자가 뽑기" },
   { value: "QUIZ", label: "퀴즈", icon: <HelpCircle className="h-7 w-7" />, desc: "준비 중인 기능입니다", disabled: true },
-  { value: "MESSAGEBOX", label: "메시지함", icon: <MessageSquare className="h-7 w-7" />, desc: "준비 중인 기능입니다", disabled: true },
+  { value: "MESSAGEBOX", label: "메시지 뽑기", icon: <MessageSquare className="h-7 w-7" />, desc: "참여자가 보낸 메시지를 한 장씩 뽑아 읽어요" },
 ];
 
 interface RewardRow {
@@ -33,6 +36,13 @@ interface RewardRow {
 }
 interface CodeRow { id: number; code: string; name: string; allowedDrawCount: string }
 type ValidationErrors = Record<string, string>;
+type MessageCreationAttempt = {
+  type: "MESSAGEBOX";
+  title: string;
+  description: string;
+  startAt: string | null;
+  endAt: string | null;
+};
 
 const initialRewards: RewardRow[] = [
   { id: 1, name: "교환권", weight: "10", poolCount: "5", stock: "12", imageUrl: "https://placehold.co/120x120/e2e8f0/64748b?text=☕", unlimited: false, allowDuplicateReward: true, active: true },
@@ -40,44 +50,6 @@ const initialRewards: RewardRow[] = [
 ];
 
 const initialCodes: CodeRow[] = [];
-
-const isDigitsOnly = (value: string) => /^\d*$/.test(value);
-
-const parsePositiveInteger = (value: string) => {
-  const trimmed = value.trim();
-  if (trimmed.length === 0) {
-    return { kind: "empty" as const };
-  }
-
-  if (!/^\d+$/.test(trimmed)) {
-    return { kind: "invalid" as const };
-  }
-
-  const parsed = Number(trimmed);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
-    return { kind: "nonPositive" as const };
-  }
-
-  return { kind: "valid" as const, value: parsed };
-};
-
-const parseNonNegativeInteger = (value: string) => {
-  const trimmed = value.trim();
-  if (trimmed.length === 0) {
-    return { kind: "empty" as const };
-  }
-
-  if (!/^\d+$/.test(trimmed)) {
-    return { kind: "invalid" as const };
-  }
-
-  const parsed = Number(trimmed);
-  if (!Number.isInteger(parsed) || parsed < 0) {
-    return { kind: "negative" as const };
-  }
-
-  return { kind: "valid" as const, value: parsed };
-};
 
 const findDuplicateCodeIds = (codes: CodeRow[]) => {
   const groupedIds = new Map<string, number[]>();
@@ -100,6 +72,8 @@ const CreateContent: React.FC = () => {
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
   const [contentType, setContentType] = useState<ContentType | null>("DRAW");
+  const isMessage = contentType === "MESSAGEBOX";
+  const steps = isMessage ? [1, 2] : [1, 2, 3, 4];
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [isPublic, setIsPublic] = useState(true);
@@ -110,7 +84,20 @@ const CreateContent: React.FC = () => {
   const [codes, setCodes] = useState<CodeRow[]>(initialCodes);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const messageWrite = useRef(false);
+  const mounted = useRef(false);
+  const [recovery, setRecovery] = useState<{
+    payload: MessageCreationAttempt;
+    attemptedAt: number;
+    candidates: ManageContentResponse[];
+    checked: boolean;
+  }>();
   const [validationErrors, setValidationErrors] = useState<ValidationErrors>({});
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const clearFieldError = (field: string) => {
     setValidationErrors((prev) => {
@@ -147,6 +134,12 @@ const CreateContent: React.FC = () => {
       errors.title = "제목을 입력해주세요.";
     }
 
+    if (targetStep === 2 && isMessage) {
+      if (!description.trim()) errors.description = "질문을 입력해주세요.";
+      if (startAt && endAt && Date.parse(startAt) >= Date.parse(endAt)) {
+        errors.endAt = "시작 시각보다 늦은 마감 시각을 입력해주세요.";
+      }
+    }
     if (targetStep === 3) {
       rewards.forEach((reward) => {
         if (reward.name.trim().length === 0) {
@@ -214,8 +207,68 @@ const CreateContent: React.FC = () => {
     }
   };
 
+  async function checkCreation(payload: MessageCreationAttempt, attemptedAt: number) {
+    try {
+      const current = await getManageContents();
+      if (!mounted.current) return;
+      const candidates = current.filter((item) =>
+        item.type === payload.type && item.title === payload.title && item.description === payload.description &&
+        (item.startAt ? Date.parse(item.startAt) : null) === (payload.startAt ? Date.parse(payload.startAt) : null) &&
+        (item.endAt ? Date.parse(item.endAt) : null) === (payload.endAt ? Date.parse(payload.endAt) : null) &&
+        Date.parse(item.createdAt) >= attemptedAt - 60_000);
+      setRecovery({ payload, attemptedAt, checked: true, candidates });
+    } catch {
+      if (mounted.current) setRecovery({ payload, attemptedAt, checked: false, candidates: [] });
+    }
+  }
+
+  async function recheckCreation() {
+    if (!recovery || messageWrite.current) return;
+    messageWrite.current = true;
+    setSubmitting(true);
+    try {
+      await checkCreation(recovery.payload, recovery.attemptedAt);
+    } finally {
+      messageWrite.current = false;
+      setSubmitting(false);
+    }
+  }
+
   const handleSubmit = async () => {
     const step2Errors = validateStep(2);
+    if (isMessage) {
+      if (messageWrite.current || recovery) return;
+      setValidationErrors(step2Errors);
+      if (Object.keys(step2Errors).length) return;
+      messageWrite.current = true;
+      setSubmitting(true);
+      setSubmitError(null);
+      const payload: MessageCreationAttempt = {
+        type: "MESSAGEBOX",
+        title: title.trim(),
+        description: description.trim(),
+        startAt: startAt ? new Date(startAt).toISOString() : null,
+        endAt: endAt ? new Date(endAt).toISOString() : null,
+      };
+      const attemptedAt = Date.now();
+      try {
+        const created = await createManageContent(payload);
+        if (mounted.current) navigate(`/manage/${encodeURIComponent(created.code)}`);
+      } catch (error) {
+        if (!mounted.current) return;
+        if (error instanceof ApiError && error.fieldErrors) setValidationErrors(error.fieldErrors);
+        if (isUncertainWrite(error)) {
+          setSubmitError(manageMessageError(error, "생성 요청의 결과를 확인하지 못했어요."));
+          await checkCreation(payload, attemptedAt);
+        } else {
+          setSubmitError(manageMessageError(error, "콘텐츠를 생성하지 못했어요."));
+        }
+      } finally {
+        messageWrite.current = false;
+        setSubmitting(false);
+      }
+      return;
+    }
     const step3Errors = validateStep(3);
     const step4Errors = validateStep(4);
     const mergedErrors = { ...step2Errors, ...step3Errors, ...step4Errors };
@@ -299,14 +352,14 @@ const CreateContent: React.FC = () => {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-foreground">콘텐츠 만들기</h1>
         <div className="flex items-center gap-2 mt-3">
-          {[1, 2, 3, 4].map((s) => (
+          {steps.map((s) => (
             <div
               key={s}
               className={`h-1.5 flex-1 rounded-full transition-colors ${s <= step ? "bg-primary" : "bg-muted"}`}
             />
           ))}
         </div>
-        <p className="text-xs text-muted-foreground mt-1">단계 {step} / 4</p>
+        <p className="text-xs text-muted-foreground mt-1">단계 {step} / {steps.length}</p>
         {step === 1 && validationErrors.contentType && (
           <p className="text-sm text-destructive mt-2">{validationErrors.contentType}</p>
         )}
@@ -316,20 +369,20 @@ const CreateContent: React.FC = () => {
       {step === 1 && (
         <div className="flex flex-wrap gap-3 justify-center">
           {typeOptions.filter((opt) => !opt.disabled).map((opt) => (
-            <Card
+            <button type="button" aria-pressed={contentType === opt.value}
               key={opt.value}
-              className={`w-64 transition-shadow cursor-pointer hover:shadow-md ${contentType === opt.value ? "ring-2 ring-primary" : ""}`}
+              className={`w-64 rounded-lg border bg-card shadow-sm transition-shadow cursor-pointer hover:shadow-md ${contentType === opt.value ? "ring-2 ring-primary" : ""}`}
               onClick={() => {
                 setContentType(opt.value);
                 clearFieldError("contentType");
               }}
             >
-              <CardContent className="flex flex-col items-center gap-2 p-6 text-center">
-                <div className="text-primary">{opt.icon}</div>
-                <h3 className="font-semibold text-foreground">{opt.label}</h3>
-                <p className="text-xs text-muted-foreground">{opt.desc}</p>
-              </CardContent>
-            </Card>
+              <span className="flex flex-col items-center gap-2 p-6 text-center">
+                <span className="text-primary">{opt.icon}</span>
+                <span className="font-semibold text-foreground">{opt.label}</span>
+                <span className="text-xs text-muted-foreground">{opt.desc}</span>
+              </span>
+            </button>
           ))}
         </div>
       )}
@@ -340,8 +393,8 @@ const CreateContent: React.FC = () => {
           <CardHeader><CardTitle className="text-lg">기본 정보</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <Label>제목 <span className="text-destructive">*</span></Label>
-              <Input
+              <Label htmlFor="create-title">제목 <span className="text-destructive">*</span></Label>
+              <Input id="create-title"
                 value={title}
                 onChange={(e) => {
                   setTitle(e.target.value);
@@ -353,25 +406,28 @@ const CreateContent: React.FC = () => {
               {validationErrors.title && <p className="text-sm text-destructive">{validationErrors.title}</p>}
             </div>
             <div className="space-y-1.5">
-              <Label>설명 <span className="text-muted-foreground text-xs">(선택)</span></Label>
-              <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="간단한 설명을 입력하세요" />
+              <Label htmlFor="create-description">{isMessage ? "참여자에게 보여줄 질문 *" : "설명 (선택)"}</Label>
+              <Input id="create-description" value={description} onChange={(e) => { setDescription(e.target.value); clearFieldError("description"); }} placeholder={isMessage ? "참여자에게 묻고 싶은 질문" : "간단한 설명을 입력하세요"} />
+              {validationErrors.description && <p role="alert" className="text-sm text-destructive">{validationErrors.description}</p>}
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>시작일 <span className="text-muted-foreground text-xs">(선택)</span></Label>
+                <Label htmlFor="startAt">{isMessage ? "접수 시작 (선택)" : "시작일 (선택)"}</Label>
                 <Input
-                  type="datetime-local"
+                  id="startAt" type="datetime-local"
                   value={startAt}
-                  onChange={(e) => setStartAt(e.target.value)}
+                  onChange={(e) => { setStartAt(e.target.value); clearFieldError("startAt"); }}
                 />
+                {validationErrors.startAt && <p role="alert" className="text-sm text-destructive">{validationErrors.startAt}</p>}
               </div>
               <div className="space-y-1.5">
-                <Label>종료일 <span className="text-muted-foreground text-xs">(선택)</span></Label>
+                <Label htmlFor="endAt">{isMessage ? "접수 마감 (선택)" : "종료일 (선택)"}</Label>
                 <Input
-                  type="datetime-local"
+                  id="endAt" type="datetime-local"
                   value={endAt}
-                  onChange={(e) => setEndAt(e.target.value)}
+                  onChange={(e) => { setEndAt(e.target.value); clearFieldError("endAt"); }}
                 />
+                {validationErrors.endAt && <p role="alert" className="text-sm text-destructive">{validationErrors.endAt}</p>}
               </div>
             </div>
             <div className="flex items-center justify-between hidden">
@@ -583,10 +639,7 @@ const CreateContent: React.FC = () => {
                           placeholder="예: ABC123"
                           value={c.code}
                           onChange={(e) => {
-                            const value = e.target.value;
-                            // 대문자, 소문자, 숫자, 하이픈(-), 언더스코어(_)만 허용
-                            const filteredValue = value.replace(/[^A-Za-z0-9-_]/g, "");
-                            updateCode(c.id, "code", filteredValue);
+                            updateCode(c.id, "code", filterCodeInput(e.target.value));
                           }}
                         />
                         {validationErrors[`codes.${c.id}.code`] && (
@@ -643,17 +696,36 @@ const CreateContent: React.FC = () => {
         </Card>
       )}
 
+      {isMessage && submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
+      {isMessage && recovery && (
+        <div className="space-y-2 py-3 text-sm">
+          <p>{recovery.checked
+            ? recovery.candidates.length
+              ? "최근 생성된 동일한 내용의 이벤트가 있어요. 상세에서 확인해 주세요."
+              : "갱신된 목록에서 최근 생성된 동일한 이벤트를 찾지 못했어요. 내 콘텐츠에서 다시 확인해 주세요."
+            : "목록을 갱신하지 못했어요. 내 콘텐츠에서 생성 여부를 확인해 주세요."}</p>
+          {recovery.candidates.map((item) => (
+            <Link className="block underline" key={item.code} to={`/manage/${encodeURIComponent(item.code)}`}>
+              {item.title} ({item.code})
+            </Link>
+          ))}
+          <div className="flex items-center gap-3">
+            <Button variant="outline" size="sm" disabled={submitting} onClick={recheckCreation}>목록 다시 확인</Button>
+            <Link className="underline" to="/manage">내 콘텐츠 확인</Link>
+          </div>
+        </div>
+      )}
       {/* Navigation */}
       <div className="flex justify-between mt-6">
-        <Button variant="ghost" disabled={step === 1} onClick={() => setStep((s) => s - 1)}>
+        <Button variant="ghost" disabled={step === 1 || submitting || Boolean(recovery)} onClick={() => setStep((s) => s - 1)}>
           <ArrowLeft className="h-4 w-4 mr-1" /> 이전
         </Button>
-        {step < 4 ? (
+        {step < steps.length ? (
           <Button onClick={handleNext}>
             다음 <ArrowRight className="h-4 w-4 ml-1" />
           </Button>
         ) : (
-          <Button onClick={handleSubmit} disabled={submitting}>
+          <Button onClick={handleSubmit} disabled={submitting || (isMessage && Boolean(recovery))}>
             {submitting ? "생성 중..." : "완료"}
           </Button>
         )}

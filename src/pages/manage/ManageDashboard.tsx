@@ -1,3 +1,4 @@
+import { manageMessageError } from "@/lib/messageDraw";
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import ManageLayout from "@/components/manage/ManageLayout";
@@ -16,13 +17,16 @@ const ManageDashboard: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState<string>("all");
 
   useEffect(() => {
+    let ignore = false;
     getManageContents()
       .then((data) => {
+        if (ignore) return;
         setContents(data);
         setError(null);
       })
-      .catch((e) => setError(e.message ?? "목록을 불러오지 못했습니다"))
-      .finally(() => setLoading(false));
+      .catch((error) => { if (!ignore) setError(manageMessageError(error, "목록을 불러오지 못했습니다.")); })
+      .finally(() => { if (!ignore) setLoading(false); });
+    return () => { ignore = true; };
   }, []);
 
   const filtered = contents.filter((c) => typeFilter === "all" || c.type === typeFilter);
@@ -67,7 +71,7 @@ const ManageDashboard: React.FC = () => {
         {!loading && !error && filtered.length === 0 && (
           <p className="text-center text-muted-foreground py-12">표시할 콘텐츠가 없습니다</p>
         )}
-        {!loading && !error && filtered.map((item) => (
+        {filtered.map((item) => (
           <ContentCard key={item.code} item={item} />
         ))}
       </div>

@@ -1,5 +1,6 @@
+import { filterCodeInput } from "@/lib/formValidation";
 import { useState } from "react";
-import { Gift, AlertCircle } from "lucide-react";
+import { Gift, AlertCircle, Mail } from "lucide-react";
 
 interface CodeInputCardProps {
   onSubmit: (code: string) => void;
@@ -10,6 +11,7 @@ interface CodeInputCardProps {
   startAt?: string | null;
   endAt?: string | null;
   initialValue?: string;
+  messageHint?: string;
   cooldownRemainingSeconds?: number;
 }
 
@@ -23,20 +25,21 @@ function formatDateTime(iso: string): string {
   return `${yyyy}.${mm}.${dd} ${hh}:${min}`;
 }
 
-const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, endAt, initialValue = "", cooldownRemainingSeconds = 0 }: CodeInputCardProps) => {
+const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, endAt, initialValue = "", messageHint, cooldownRemainingSeconds = 0 }: CodeInputCardProps) => {
+  const Icon = messageHint ? Mail : Gift;
   const [code, setCode] = useState(initialValue);
   const isCoolingDown = cooldownRemainingSeconds > 0;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (code.trim() && !isCoolingDown) onSubmit(code.trim());
+    if (code.trim() && !loading && !isCoolingDown) onSubmit(code.trim());
   };
 
   return (
     <div className="animate-bounce-in flex flex-col items-center gap-6 w-full max-w-sm mx-auto">
       <div className="animate-float">
         <div className="w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center">
-          <Gift className="w-10 h-10 text-primary" />
+          <Icon className="w-10 h-10 text-primary" />
         </div>
       </div>
 
@@ -52,14 +55,10 @@ const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, 
           <input
             type="text"
             value={code}
-            onChange={(e) => {
-              const value = e.target.value;
-              // 대문자, 소문자, 숫자, 하이픈(-), 언더스코어(_)만 허용
-              const filteredValue = value.replace(/[^A-Za-z0-9-_]/g, "");
-              setCode(filteredValue);
-            }}
+            onChange={(e) => setCode(messageHint ? e.target.value : filterCodeInput(e.target.value))}
             placeholder="참여 코드 입력"
-            maxLength={10}
+            maxLength={messageHint ? undefined : 10}
+            autoComplete={messageHint ? "off" : undefined}
             className={`w-full h-14 px-4 text-center text-lg font-bold tracking-widest rounded-2xl border-2 bg-card text-card-foreground placeholder:text-muted-foreground/50 placeholder:font-normal placeholder:tracking-normal focus:outline-none focus:ring-4 transition-all ${
               error
                 ? "border-destructive focus:border-destructive focus:ring-destructive/10"
@@ -88,18 +87,12 @@ const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, 
         </button>
       </form>
 
-      {(startAt || endAt) && (
-        <p className="text-xs text-muted-foreground text-center leading-relaxed">
-          이벤트 기간: {startAt ? formatDateTime(startAt) : ""} ~ {endAt ? formatDateTime(endAt) : ""}<br />
-          코드는 요청 시 발급됩니다
-        </p>
-      )}
-      {!startAt && !endAt && (
-        <p className="text-xs text-muted-foreground text-center leading-relaxed">
-          이벤트 기간: 무기한<br />
-          코드는 요청 시 발급됩니다
-        </p>
-      )}
+      <p className="text-xs text-muted-foreground text-center leading-relaxed">
+        이벤트 기간: {startAt || endAt
+          ? `${startAt ? formatDateTime(startAt) : ""} ~ ${endAt ? formatDateTime(endAt) : ""}`
+          : "무기한"}<br />
+        {messageHint ?? "코드는 요청 시 발급됩니다"}
+      </p>
     </div>
   );
 };

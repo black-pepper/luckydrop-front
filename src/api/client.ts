@@ -42,6 +42,8 @@ export class ApiError extends Error {
     public status: number,
     message: string,
     public retryAfterSeconds?: number,
+    public errorCode?: string,
+    public fieldErrors?: Record<string, string>,
   ) {
     super(message);
     this.name = "ApiError";
@@ -57,7 +59,8 @@ export function parseRetryAfterSeconds(retryAfter: string | null): number | unde
 
   const seconds = Number(retryAfter);
   if (!Number.isInteger(seconds) || seconds <= 0) {
-    return undefined;
+    const delay = Math.ceil((Date.parse(retryAfter) - Date.now()) / 1000);
+    return delay > 0 ? delay : undefined;
   }
 
   return seconds;
@@ -65,7 +68,17 @@ export function parseRetryAfterSeconds(retryAfter: string | null): number | unde
 
 // ── Base request helpers ────────────────────────────────────────────────────
 
-async function request<T>(
+function responseError<T>(status: number, body: Partial<ApiResponse<T>> | null, retryAfter: string | null) {
+  return new ApiError(
+    status,
+    body?.message ?? `요청 실패 (${status})`,
+    parseRetryAfterSeconds(retryAfter),
+    body?.errorCode ?? body?.code,
+    body?.fieldErrors,
+  );
+}
+
+export async function request<T>(
   url: string,
   options?: RequestInit,
   config?: { includeAuth?: boolean }
@@ -90,17 +103,13 @@ async function request<T>(
 
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    throw new ApiError(
-      res.status,
-      body?.message ?? `요청 실패 (${res.status})`,
-      parseRetryAfterSeconds(res.headers.get("Retry-After")),
-    );
+    throw responseError(res.status, body, res.headers.get("Retry-After"));
   }
 
   const json: ApiResponse<T> = await res.json();
 
   if (!json.success) {
-    throw new ApiError(400, json.message ?? "요청을 처리할 수 없습니다");
+    throw responseError(400, json, res.headers.get("Retry-After"));
   }
 
   return json.data;
@@ -140,7 +149,7 @@ export async function getResults(params: DrawParticipantParams): Promise<DrawRes
   return request<DrawResultResponse[]>(`/api/draw/results?${buildDrawQuery(params)}`);
 }
 
-async function authRequest<T>(url: string, options?: RequestInit): Promise<T> {
+export async function authRequest<T>(url: string, options?: RequestInit): Promise<T> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
 
@@ -154,21 +163,18 @@ async function authRequest<T>(url: string, options?: RequestInit): Promise<T> {
 
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    if (res.status === 401 && body?.code === "TOKEN_EXPIRED") {
+    if (res.status === 401 && (body?.errorCode ?? body?.code) === "TOKEN_EXPIRED" &&
+        token && (await supabase.auth.getSession()).data.session?.access_token === token) {
       // 토큰 만료 시에만 signOut. SIGNED_OUT 이벤트 → ProtectedRoute가 /manage/login으로 리다이렉트.
       await supabase.auth.signOut();
     }
-    throw new ApiError(
-      res.status,
-      body?.message ?? `요청 실패 (${res.status})`,
-      parseRetryAfterSeconds(res.headers.get("Retry-After")),
-    );
+    throw responseError(res.status, body, res.headers.get("Retry-After"));
   }
 
   const json: ApiResponse<T> = await res.json();
 
   if (!json.success) {
-    throw new ApiError(400, json.message ?? "요청을 처리할 수 없습니다");
+    throw responseError(400, json, res.headers.get("Retry-After"));
   }
 
   return json.data;
@@ -180,14 +186,15 @@ export async function getParticipantContentDetail(
   contentCode: string
 ): Promise<ParticipantContentDetailResponse> {
   return request<ParticipantContentDetailResponse>(
-    `/api/draw/contents/${encodeURIComponent(contentCode)}`
+    `/api/draw/contents/${encodeURIComponent(contentCode)}`,
+    { cache: "no-store" },
   );
 }
 
 // ── Manage Content API ─────────────────────────────────────────────────────
 
 export async function getManageContents(): Promise<ManageContentResponse[]> {
-  return authRequest<ManageContentResponse[]>("/api/manage/contents");
+  return authRequest<ManageContentResponse[]>("/api/manage/contents", { cache: "no-store" });
 }
 
 export async function createManageContent(
@@ -203,7 +210,8 @@ export async function getManageContentDetail(
   contentCode: string
 ): Promise<ManageContentDetailResponse> {
   return authRequest<ManageContentDetailResponse>(
-    `/api/manage/contents/${encodeURIComponent(contentCode)}`
+    `/api/manage/contents/${encodeURIComponent(contentCode)}`,
+    { cache: "no-store" },
   );
 }
 
@@ -272,10 +280,6 @@ export async function getManageRewardsByContent(contentCode: string): Promise<Ma
   );
 }
 
-export async function getManageReward(rewardId: number): Promise<ManageRewardResponse> {
-  return authRequest<ManageRewardResponse>(`/api/manage/rewards/${rewardId}`);
-}
-
 export async function createManageReward(payload: RewardCreateRequest): Promise<ManageRewardResponse> {
   return authRequest<ManageRewardResponse>("/api/manage/rewards", {
     method: "POST",
@@ -326,12 +330,13 @@ export async function deleteAllManageRewardsByContent(contentCode: string): Prom
 
 export async function getManageInvitationCodesByContent(contentCode: string): Promise<ManageInvitationCodeResponse[]> {
   return authRequest<ManageInvitationCodeResponse[]>(
-    `/api/manage/invitation-codes?contentCode=${encodeURIComponent(contentCode)}`
+    `/api/manage/invitation-codes?contentCode=${encodeURIComponent(contentCode)}`,
+    { cache: "no-store" },
   );
 }
 
-export async function getManageInvitationCode(invitationCodeId: number): Promise<ManageInvitationCodeResponse> {
-  return authRequest<ManageInvitationCodeResponse>(`/api/manage/invitation-codes/${invitationCodeId}`);
+export function getManageInvitationCode(invitationCodeId: number): Promise<ManageInvitationCodeResponse> {
+  return authRequest<ManageInvitationCodeResponse>(`/api/manage/invitation-codes/${invitationCodeId}`, { cache: "no-store" });
 }
 
 export async function createManageInvitationCode(payload: InvitationCodeCreateRequest): Promise<ManageInvitationCodeResponse> {
