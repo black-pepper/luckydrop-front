@@ -30,13 +30,13 @@ it("reads public detail and sends the invitation only in the three public JSON P
   const headers = new Headers({ "Content-Type": "application/json" });
   expect(fetch.mock.calls).toEqual([
     ["/api/draw/contents/A%2FB", { cache: "no-store", headers }],
-    ["/api/draw/contents/A%2FB/message-access", {
+    ["/api/draw/contents/A%2FB/messages/verify", {
       method: "POST", body: '{"invitationCode":"T-010_AB"}', cache: "no-store", headers,
     }],
-    ["/api/draw/contents/A%2FB/my-message", {
+    ["/api/draw/contents/A%2FB/messages", {
       method: "POST", body: '{"invitationCode":"T-010_AB","body":"한마디"}', cache: "no-store", headers,
     }],
-    ["/api/draw/contents/A%2FB/my-message/reset", {
+    ["/api/draw/contents/A%2FB/messages/reset", {
       method: "POST", body: '{"invitationCode":"T-010_AB","messageId":42}', cache: "no-store", headers,
     }],
   ]);
@@ -63,8 +63,8 @@ it("uses authenticated summary, draw, list, detail and deletion routes", async (
   const headers = { Authorization: "Bearer test-jwt", "Content-Type": "application/json" };
   const base = "/api/manage/contents/A%2FB/messages";
   expect(fetch.mock.calls).toEqual([
-    ["/api/manage/contents/A%2FB/message-summary", { method: "GET", cache: "no-store", headers }],
-    ["/api/manage/contents/A%2FB/message-draws", { method: "POST", cache: "no-store", headers }],
+    [base + "/summary", { method: "GET", cache: "no-store", headers }],
+    [base + "/draw", { method: "POST", cache: "no-store", headers }],
     [base, { method: "GET", cache: "no-store", headers }],
     [base + "/42", { method: "GET", cache: "no-store", headers }],
     [base + "/42", { method: "DELETE", cache: "no-store", headers }],
@@ -82,7 +82,7 @@ it("uses the content code for creation and the returned numeric ID for invitatio
     .mockResolvedValueOnce(Response.json({ success: true }));
   vi.stubGlobal("fetch", fetch);
   const content = { type: "MESSAGEBOX", title: "송별회", description: "질문", startAt: null, endAt: null };
-  const code = { contentCode: "A/B", code: "t-010_ab", allowedDrawCount: 1, expiresAt: null };
+  const code = { contentCode: "A/B", code: "t-010_ab", expiresAt: null };
   const update = { name: invitation.name, active: false };
 
   await expect(createManageContent(content)).resolves.toMatchObject({ code: "A/B" });
@@ -111,7 +111,7 @@ it.each([
   [404, "MESSAGE_NOT_FOUND", undefined, null, undefined],
   [409, "MESSAGE_ALREADY_DRAWN", undefined, null, undefined],
   [429, "RATE_LIMIT_EXCEEDED", undefined, "30", 30],
-  [503, "MESSAGE_RETRYABLE", undefined, "1", 1],
+  [503, "RETRYABLE_ERROR", undefined, "1", 1],
 ] as const)("preserves HTTP %s and the error envelope", async (status, errorCode, fieldErrors, retryAfter, seconds) => {
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({
     success: false, message: "요청 실패", errorCode, fieldErrors,

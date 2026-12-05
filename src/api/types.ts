@@ -237,7 +237,7 @@ export interface InvitationCodeCreateRequest {
   contentCode: string;
   code: string;
   name?: string;
-  allowedDrawCount: number;
+  allowedDrawCount?: number; // Required for DRAW and QUIZ.
   expiresAt?: string | null; // ISO date-time
   active?: boolean;
 }
