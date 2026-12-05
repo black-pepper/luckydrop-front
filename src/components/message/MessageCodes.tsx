@@ -103,6 +103,7 @@ export function MessageCodes({ contentCode, active }: { contentCode: string; act
         contentCode,
         code,
         name: add.name.trim(),
+        allowedDrawCount: 1,
         expiresAt: add.expiresAt ? new Date(add.expiresAt).toISOString() : null,
       });
       setAdd(null);

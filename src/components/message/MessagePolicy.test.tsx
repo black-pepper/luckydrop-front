@@ -2,18 +2,21 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ApiError, getParticipantContentDetail } from "@/api/client";
+import { ApiError, createManageInvitationCode, getManageInvitationCodesByContent, getParticipantContentDetail } from "@/api/client";
 import {
   deleteMessage, drawMessage, getMessageSummary, getReceivedMessages,
   resetMessageSubmission, submitMessage, verifyMessageInvitation,
 } from "@/api/messageDraw";
 import type { ParticipantContentDetailResponse } from "@/api/types";
+import { MessageCodes } from "./MessageCodes";
 import { MessageManagement } from "./MessageManagement";
 import { MessageParticipant } from "./MessageParticipant";
 
 vi.mock("@/api/client", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/api/client")>(),
   getParticipantContentDetail: vi.fn(),
+  createManageInvitationCode: vi.fn(),
+  getManageInvitationCodesByContent: vi.fn(),
 }));
 vi.mock("@/api/messageDraw", () => ({
   deleteMessage: vi.fn(),
@@ -201,4 +204,17 @@ it("grants deletion only to an unopened message and reloads both resources", asy
   expect(deleteMessage).toHaveBeenCalledExactlyOnceWith(content.code, 43);
   expect(getMessageSummary).toHaveBeenCalledTimes(2);
   expect(screen.getByText("뽑은 본문")).toBeVisible();
+});
+
+
+it("submits a single-use message invitation with one allowed draw", async () => {
+  vi.mocked(getManageInvitationCodesByContent).mockResolvedValue([]);
+  vi.mocked(createManageInvitationCode).mockResolvedValue({} as never);
+  render(<TooltipProvider><MessageCodes contentCode="CONTENT00001" active /></TooltipProvider>);
+  await waitFor(() => expect(button("추가")).toBeEnabled());
+  fireEvent.click(button("추가"));
+  fireEvent.click(button("저장"));
+  await waitFor(() => expect(createManageInvitationCode).toHaveBeenCalledWith(expect.objectContaining({
+    contentCode: "CONTENT00001", allowedDrawCount: 1,
+  })));
 });
