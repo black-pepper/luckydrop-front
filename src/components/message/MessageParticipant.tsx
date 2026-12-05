@@ -27,17 +27,8 @@ import {
   verifyMessageInvitation,
 } from "@/api/messageDraw";
 
-const messageApi = {
-  detail: getParticipantContentDetail,
-  verify: verifyMessageInvitation,
-  submit: submitMessage,
-  reset: resetMessageSubmission,
-};
-
-export function MessageParticipant({ content: initialContent, api = messageApi, hint }: {
+export function MessageParticipant({ content: initialContent }: {
   content: ParticipantContentDetailResponse;
-  api?: typeof messageApi;
-  hint?: string;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -59,7 +50,7 @@ export function MessageParticipant({ content: initialContent, api = messageApi, 
   const status = content.submissionStatus;
 
   useEffect(() => {
-    if (!sharedCode || api !== messageApi) return;
+    if (!sharedCode) return;
     const search = new URLSearchParams(location.search);
     const hash = new URLSearchParams(location.hash.slice(1));
     const hasCode = search.has("code") || hash.has("code");
@@ -67,13 +58,13 @@ export function MessageParticipant({ content: initialContent, api = messageApi, 
     search.delete("code");
     hash.delete("code");
     navigate({ pathname: location.pathname, search: search.toString(), hash: hash.toString() }, { replace: true });
-  }, [api, location.hash, location.pathname, location.search, navigate, sharedCode]);
+  }, [location.hash, location.pathname, location.search, navigate, sharedCode]);
 
   const refreshContent = useCallback(async () => {
     const version = ++refreshVersion.current;
     setRefreshing(true);
     try {
-      const next = await api.detail(contentCode);
+      const next = await getParticipantContentDetail(contentCode);
       if (version !== refreshVersion.current) return;
       setContent(next);
       setContentError("");
@@ -84,7 +75,7 @@ export function MessageParticipant({ content: initialContent, api = messageApi, 
     } finally {
       if (version === refreshVersion.current) setRefreshing(false);
     }
-  }, [api, contentCode]);
+  }, [contentCode]);
 
   const refreshAtBoundary = useCallback(() => {
     if (content.submissionStatus === "SCHEDULED" || content.submissionStatus === "OPEN") void refreshContent();
@@ -97,7 +88,7 @@ export function MessageParticipant({ content: initialContent, api = messageApi, 
     setBusy(true);
     setError("");
     try {
-      const result = await api.verify(contentCode, invitation);
+      const result = await verifyMessageInvitation(contentCode, invitation);
       if (invitation !== code) {
         setDraft("");
         setPreview(false);
@@ -120,8 +111,8 @@ export function MessageParticipant({ content: initialContent, api = messageApi, 
     setError("");
     try {
       const result = messageId === undefined
-        ? await api.submit(contentCode, code, draft)
-        : await api.reset(contentCode, code, messageId);
+        ? await submitMessage(contentCode, code, draft)
+        : await resetMessageSubmission(contentCode, code, messageId);
       setSubmission(result);
       setDraft("");
       setPreview(false);
@@ -132,7 +123,7 @@ export function MessageParticipant({ content: initialContent, api = messageApi, 
       if (error instanceof ApiError && error.errorCode === "VALIDATION_FAILED") return;
       const refresh = refreshContent();
       try {
-        const current = await api.verify(contentCode, code);
+        const current = await verifyMessageInvitation(contentCode, code);
         setSubmission(current);
         if (current.submitted || messageId !== undefined) {
           setDraft("");
@@ -174,7 +165,7 @@ export function MessageParticipant({ content: initialContent, api = messageApi, 
           loading={busy}
           error={error}
           initialValue={code || sharedCode}
-          messageHint={hint ?? "주최자가 공유한 초대 코드를 입력해 주세요."}
+          messageHint={"주최자가 공유한 초대 코드를 입력해 주세요."}
           onSubmit={verify}
         />
         {statusFeedback}

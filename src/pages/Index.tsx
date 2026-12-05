@@ -7,8 +7,6 @@ import ResultHistoryList from "@/components/draw/ResultHistoryList";
 import ContentStateCard from "@/components/draw/ContentStateCard";
 import { useIndex } from "@/hooks/useIndex";
 import { MessageParticipant } from "@/components/message/MessageParticipant";
-import { demoMessageApi, getDemoMessageContent, getDemoMessageHint } from "@/data/messageDrawDemo";
-import { messageFixtures } from "@/data/messageDrawFixtures";
 
 const ContentDraw = ({ contentCode }: { contentCode: string }) => {
   const [searchParams] = useSearchParams();
@@ -124,9 +122,7 @@ const Index = () => {
 
       <div className="flex-1 flex items-center justify-center py-8">
         <div className="w-full max-w-sm">
-          {messageFixtures.some((fixture) => fixture.code === contentCode)
-            ? <MessageParticipant key={contentCode} content={getDemoMessageContent(contentCode)} api={demoMessageApi} hint={getDemoMessageHint(contentCode)} />
-            : <ContentDraw key={contentCode} contentCode={contentCode} />}
+          <ContentDraw key={contentCode} contentCode={contentCode} />
         </div>
       </div>
 

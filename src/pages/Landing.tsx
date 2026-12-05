@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Gift, MessageCircle, KeyRound, Sparkles, Users, Settings, ChevronRight, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { sampleContentCode } from "@/data/messageDrawFixtures";
 import Footer from "@/components/Footer";
 
 /* ───────── Header ───────── */
@@ -76,9 +75,7 @@ const HeroSection = () => {
         <Button size="lg" className="w-full sm:w-auto gap-2" onClick={() => navigate("/manage/login")}>
           <Settings size={18} /> 주최자로 시작하기
         </Button>
-        <Button asChild size="lg" variant="secondary" className="w-full sm:w-auto gap-2">
-          <Link to={`/draw/${sampleContentCode}`}><MessageCircle size={18} /> 메시지 뽑기 참여하기</Link>
-        </Button>
+
       </div>
       <p className="text-xs text-muted-foreground mt-4">
         이미 코드를 받으셨다면, 주최자가 공유한 링크로 바로 입장하세요.
