@@ -13,7 +13,6 @@ export interface InvitationCodeFormState {
   name: string;
   allowedDrawCount: string;
   active: boolean;
-  expiresAt?: string;
 }
 
 export const InvitationCodeFormCard: React.FC<{
@@ -95,14 +94,6 @@ export const InvitationCodeFormCard: React.FC<{
           />
         </div>
       </div>
-      {singleUse && !isEdit && (
-        <div className="space-y-1.5">
-          <Label htmlFor="message-expiry" className="text-sm">만료 시각 (선택)</Label>
-          <Input id="message-expiry" type="datetime-local" value={form.expiresAt ?? ""}
-            disabled={saving || disabled}
-            onChange={(e) => onChange({ ...form, expiresAt: e.target.value })} />
-        </div>
-      )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="flex gap-2 pt-1 justify-end">
         <Button size="sm" className="gap-1" onClick={onSave} disabled={saving || disabled}>

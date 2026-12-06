@@ -103,7 +103,7 @@ export function MessageCodes({ contentCode, active }: { contentCode: string; act
         contentCode,
         code,
         name: add.name.trim(),
-        expiresAt: add.expiresAt ? new Date(add.expiresAt).toISOString() : null,
+        expiresAt: null,
       });
       setAdd(null);
     }, "추첨 코드를 추가하지 못했어요.", true, (list) => {

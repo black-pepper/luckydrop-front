@@ -150,7 +150,7 @@ export function MessageManagement({ content }: { content: ManageContentDetailRes
 
   const feedback = (
     <>
-      {loading && <p role="status">불러오는 중...</p>}
+      {loading && <p role="status" className="text-center text-muted-foreground py-6 text-sm">불러오는 중...</p>}
       {loadError && (
         <div className="space-y-2">
           <p role="alert" className="text-destructive">{loadError}</p>
