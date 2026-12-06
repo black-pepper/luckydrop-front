@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getParticipantContentDetail } from "@/api/client";
 import type { MessageAccessResponse, ParticipantContentDetailResponse } from "@/api/types";
 import { useMessagePeriod } from "@/hooks/useMessagePeriod";
-import { MailCheck } from "lucide-react";
+import { Mail, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import CodeInputCard from "@/components/draw/CodeInputCard";
@@ -173,20 +173,21 @@ export function MessageParticipant({ content: initialContent }: {
     );
   }
   return (
-    <section className="space-y-4">
-      <header className="text-center">
-        <h1 className="text-2xl font-extrabold">{content.title}</h1>
-        <p className="mt-2 text-muted-foreground">{content.description}</p>
+    <section className="animate-bounce-in w-full space-y-5">
+      <header className="space-y-2 text-center">
+        <p className="text-sm font-bold text-primary">메시지 뽑기 · {messagePhaseLabels[phase]}</p>
+        <h1 className="break-words text-2xl font-extrabold text-foreground [overflow-wrap:anywhere]">{content.title}</h1>
+        <p className="break-words text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{content.description}</p>
       </header>
-      <Card className="space-y-4 p-5 [&_h2]:text-xl [&_h2]:font-bold">
+      <Card className="space-y-5 rounded-2xl border-0 p-5 shadow-[var(--shadow-card)] sm:p-6 [&_h2]:text-xl [&_h2]:font-extrabold">
         {submission.submitted ? (
           <>
-            <MailCheck className="size-9 text-primary" />
+            <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/10"><MailCheck className="size-7 text-primary" /></div>
             <h2>메시지를 보냈어요</h2>
             {submission.canRewrite && status === "OPEN" && !refreshing && !contentError && (
               <AlertDialog key={submission.messageId}>
                 <AlertDialogTrigger asChild>
-                  <Button disabled={actionsDisabled}>새로 작성하기</Button>
+                  <Button className="h-14 w-full rounded-2xl text-base font-bold" disabled={actionsDisabled}>새로 작성하기</Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
@@ -211,36 +212,37 @@ export function MessageParticipant({ content: initialContent }: {
           <h2>메시지 접수가 마감됐어요</h2>
         ) : preview ? (
           <>
-            <h2>보낼 메시지 미리보기</h2>
-            <blockquote className="whitespace-pre-wrap break-words rounded-lg bg-muted p-4 [overflow-wrap:anywhere]">
+            <div className="flex items-center gap-3"><div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10"><Mail className="size-6 text-primary" /></div><h2>보낼 메시지 미리보기</h2></div>
+            <blockquote className="whitespace-pre-wrap break-words min-h-32 rounded-2xl bg-muted/60 p-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
               {draft}
             </blockquote>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" disabled={pending} onClick={() => setPreview(false)}>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
+              <Button className="h-12 flex-1 rounded-2xl" variant="outline" disabled={pending} onClick={() => setPreview(false)}>
                 다시 작성
               </Button>
-              <Button disabled={actionsDisabled || !valid} onClick={() => void save()}>
+              <Button className="h-12 flex-1 rounded-2xl font-bold" disabled={actionsDisabled || !valid} onClick={() => void save()}>
                 메시지 보내기
               </Button>
             </div>
           </>
         ) : (
           <>
-            <h2>메시지 작성</h2>
-            <p>주최자가 메시지를 읽을 수 있어요. 연락처 등 개인정보는 적지 마세요.</p>
-            <label htmlFor="letter">메시지 본문</label>
+            <div className="flex items-center gap-3"><div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10"><Mail className="size-6 text-primary" /></div><h2>메시지 작성</h2></div>
+            <p className="rounded-2xl bg-muted/60 px-4 py-3 text-sm leading-relaxed text-muted-foreground">주최자가 메시지를 읽을 수 있어요. 연락처 등 개인정보는 적지 마세요.</p>
+            <label htmlFor="letter" className="block text-sm font-bold">메시지 본문</label>
             <Textarea
               id="letter"
+              className="min-h-40 resize-y rounded-2xl bg-background p-4 text-base leading-relaxed"
               rows={5}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder="기억에 남는 순간을 들려주세요"
             />
-            <p className="text-right text-sm" aria-live="polite">
+            <p className="text-right text-sm text-muted-foreground" aria-live="polite">
               {length} / {MESSAGE_MAX_LENGTH}자
             </p>
             {!valid && draft && (
-              <p role="alert">
+              <p role="alert" className="text-sm text-destructive">
                 {length > MESSAGE_MAX_LENGTH
                   ? `${MESSAGE_MAX_LENGTH}자 이하로 작성해 주세요.`
                   : hasInvalidCharacter
@@ -248,7 +250,7 @@ export function MessageParticipant({ content: initialContent }: {
                     : "공백 외에 한 글자 이상 입력해 주세요."}
               </p>
             )}
-            <Button disabled={!valid || actionsDisabled} onClick={() => setPreview(true)}>
+            <Button className="h-14 w-full rounded-2xl text-base font-bold shadow-[var(--shadow-soft)]" disabled={!valid || actionsDisabled} onClick={() => setPreview(true)}>
               메시지 미리보기
             </Button>
           </>
