@@ -5,9 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getParticipantContentDetail } from "@/api/client";
 import type { MessageAccessResponse, ParticipantContentDetailResponse } from "@/api/types";
 import { useMessagePeriod } from "@/hooks/useMessagePeriod";
-import { Mail, MailCheck } from "lucide-react";
+import { Archive, Clock, Mail, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import CodeInputCard from "@/components/draw/CodeInputCard";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -177,68 +176,107 @@ export function MessageParticipant({ content: initialContent }: {
       </>
     );
   }
+  const isScheduled = status === "SCHEDULED";
+  const StateIcon = isScheduled ? Clock : Archive;
+  const primaryActionClass = "w-full h-14 rounded-2xl bg-primary text-primary-foreground font-bold text-lg shadow-[var(--shadow-soft)] hover:brightness-105 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none transition-all";
+
   return (
-    <section ref={stageRef} className="animate-bounce-in w-full space-y-5">
-      <header className="space-y-2 text-center">
+    <section ref={stageRef} className="animate-bounce-in flex flex-col items-center gap-5 w-full max-w-sm mx-auto">
+      <header className="w-full text-center space-y-2 [overflow-wrap:anywhere]">
         <p className="text-sm font-bold text-primary">메시지 뽑기 · {messagePhaseLabels[phase]}</p>
-        <h1 className="break-words text-2xl font-extrabold text-foreground [overflow-wrap:anywhere]">{content.title}</h1>
-        <p className="break-words text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{content.description}</p>
+        <h1 className="text-2xl font-extrabold text-foreground">{content.title}</h1>
+        {content.description && <p className="text-muted-foreground text-sm">{content.description}</p>}
       </header>
-      <Card className="space-y-5 rounded-2xl border-0 p-5 shadow-[var(--shadow-card)] sm:p-6 [&_h2]:text-xl [&_h2]:font-extrabold">
-        {submission.submitted ? (
-          <>
-            <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/10"><MailCheck className="size-7 text-primary" /></div>
-            <h2 tabIndex={-1} data-stage-heading>메시지를 보냈어요</h2>
-            {submission.canRewrite && status === "OPEN" && !refreshing && !contentError && (
-              <AlertDialog key={submission.messageId}>
-                <AlertDialogTrigger asChild>
-                  <Button className="h-14 w-full rounded-2xl text-base font-bold" disabled={actionsDisabled}>새로 작성하기</Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>메시지를 새로 작성할까요?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      새로 작성하면 기존에 보낸 메시지는 삭제되며 복구할 수 없습니다.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>취소</AlertDialogCancel>
-                    <AlertDialogAction disabled={actionsDisabled} onClick={() => void save(submission.messageId)}>
-                      새로 작성하기
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            )}
-          </>
-        ) : status === "SCHEDULED" ? (
-          <h2 tabIndex={-1} data-stage-heading>아직 접수 전이에요</h2>
-        ) : status === "CLOSED" ? (
-          <h2 tabIndex={-1} data-stage-heading>메시지 접수가 마감됐어요</h2>
-        ) : preview ? (
-          <>
-            <MessageStageHeader title="보낼 메시지 미리보기" />
-            <blockquote className="whitespace-pre-wrap break-words min-h-32 rounded-2xl bg-muted/60 p-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
+
+      {submission.submitted ? (
+        <>
+          <div className="animate-bounce-in w-full rounded-2xl bg-gradient-to-br from-mint/30 to-sky/30 p-6 shadow-[var(--shadow-card)] text-center space-y-4">
+            <div className="animate-pop text-6xl py-2" aria-hidden="true">🎊</div>
+            <h2 tabIndex={-1} data-stage-heading className="animate-pop text-xl font-extrabold text-card-foreground">
+              메시지를 보냈어요
+            </h2>
+            <p className="text-sm text-muted-foreground">작성한 메시지는 주최자가 읽을 수 있어요.</p>
+          </div>
+          {submission.canRewrite && status === "OPEN" && !refreshing && !contentError && (
+            <AlertDialog key={submission.messageId}>
+              <AlertDialogTrigger asChild>
+                <button type="button" className={primaryActionClass} disabled={actionsDisabled}>새로 작성하기</button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>메시지를 새로 작성할까요?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    새로 작성하면 기존에 보낸 메시지는 삭제되며 복구할 수 없습니다.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>취소</AlertDialogCancel>
+                  <AlertDialogAction disabled={actionsDisabled} onClick={() => void save(submission.messageId)}>
+                    새로 작성하기
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
+        </>
+      ) : status === "SCHEDULED" || status === "CLOSED" ? (
+        <div className="animate-bounce-in flex flex-col items-center gap-6 w-full max-w-sm mx-auto text-center">
+          <div className="animate-float" aria-hidden="true">
+            <div className="w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center">
+              <StateIcon className="w-10 h-10 text-primary" />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <h2 tabIndex={-1} data-stage-heading className="text-2xl font-extrabold text-foreground">
+              {isScheduled ? "아직 접수 전이에요" : "메시지 접수가 마감됐어요"}
+            </h2>
+            <p className="text-muted-foreground text-sm leading-relaxed">
+              {isScheduled ? "접수가 시작되면 이 링크에서 메시지를 작성할 수 있어요." : "이 이벤트에는 더 이상 메시지를 보낼 수 없어요."}
+            </p>
+          </div>
+        </div>
+      ) : preview ? (
+        <>
+          <div className="animate-bounce-in w-full rounded-2xl bg-gradient-to-br from-mint/30 to-sky/30 p-6 shadow-[var(--shadow-card)] text-center space-y-4">
+            <div className="flex justify-center" aria-hidden="true">
+              <div className="animate-pop w-14 h-14 rounded-2xl bg-card/80 flex items-center justify-center">
+                <Sparkles className="w-7 h-7 text-primary" />
+              </div>
+            </div>
+            <h2 tabIndex={-1} data-stage-heading className="animate-pop text-xl font-extrabold text-card-foreground">
+              보낼 메시지 미리보기
+            </h2>
+            <blockquote className="min-h-32 whitespace-pre-wrap rounded-2xl bg-card/80 p-4 text-start text-sm leading-relaxed [overflow-wrap:anywhere]">
               {draft}
             </blockquote>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button className="h-12 flex-1 rounded-2xl" variant="outline" disabled={pending} onClick={() => setPreview(false)}>
-                다시 작성
-              </Button>
-              <Button className="h-12 flex-1 rounded-2xl font-bold" disabled={actionsDisabled || !valid} onClick={() => void save()}>
-                메시지 보내기
-              </Button>
-            </div>
-          </>
-        ) : (
-          <>
-            <MessageStageHeader title="메시지 작성" />
-            <p className="rounded-2xl bg-muted/60 px-4 py-3 text-sm leading-relaxed text-muted-foreground">주최자가 메시지를 읽을 수 있어요. 연락처 등 개인정보는 적지 마세요.</p>
-            <div className="space-y-2">
+          </div>
+          <div className="w-full space-y-2">
+            <button type="button" className="w-full h-12 rounded-2xl bg-primary/10 text-primary font-semibold hover:bg-primary/20 disabled:opacity-50 disabled:pointer-events-none transition-all" disabled={pending} onClick={() => setPreview(false)}>
+              다시 작성
+            </button>
+            <button type="button" className={primaryActionClass} disabled={actionsDisabled || !valid} onClick={() => void save()}>
+              메시지 보내기
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="animate-bounce-in w-full rounded-2xl bg-card p-6 shadow-[var(--shadow-card)] space-y-5">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 shrink-0 rounded-2xl bg-lemon/60 flex items-center justify-center text-2xl" aria-hidden="true">🎀</div>
+            <h2 tabIndex={-1} data-stage-heading className="text-xl font-extrabold text-card-foreground">메시지 작성</h2>
+          </div>
+          <div className="flex items-center gap-2 rounded-2xl bg-peach/40 px-4 py-3">
+            <Mail className="w-4 h-4 shrink-0 text-primary" aria-hidden="true" />
+            <p id="letter-guidance" className="text-sm font-semibold leading-relaxed text-card-foreground">
+              주최자가 메시지를 읽을 수 있어요. 연락처 등 개인정보는 적지 마세요.
+            </p>
+          </div>
+          <div className="space-y-2 rounded-2xl bg-lavender/30 p-3">
             <label htmlFor="letter" className="block text-sm font-bold">메시지 본문</label>
             <Textarea
               id="letter"
-              className="min-h-40 resize-y rounded-2xl bg-background p-4 text-base leading-relaxed"
+              aria-describedby="letter-guidance"
+              className="min-h-40 resize-y rounded-2xl bg-card p-4 text-base leading-relaxed"
               rows={5}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -247,35 +285,28 @@ export function MessageParticipant({ content: initialContent }: {
             <p className="text-right text-sm text-muted-foreground" aria-live="polite">
               {length} / {MESSAGE_MAX_LENGTH}자
             </p>
-            </div>
-            {!valid && draft && (
-              <p role="alert" className="text-sm text-destructive">
-                {length > MESSAGE_MAX_LENGTH
-                  ? `${MESSAGE_MAX_LENGTH}자 이하로 작성해 주세요.`
-                  : hasInvalidCharacter
-                    ? "입력할 수 없는 문자가 있어요."
-                    : "공백 외에 한 글자 이상 입력해 주세요."}
-              </p>
-            )}
-            <Button className="h-14 w-full rounded-2xl text-base font-bold shadow-[var(--shadow-soft)]" disabled={!valid || actionsDisabled} onClick={() => setPreview(true)}>
-              메시지 미리보기
-            </Button>
-          </>
-        )}
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        {statusFeedback}
-      </Card>
-    </section>
-  );
-}
+          </div>
+          {!valid && draft && (
+            <p role="alert" className="text-sm text-destructive">
+              {length > MESSAGE_MAX_LENGTH
+                ? `${MESSAGE_MAX_LENGTH}자 이하로 작성해 주세요.`
+                : hasInvalidCharacter
+                  ? "입력할 수 없는 문자가 있어요."
+                  : "공백 외에 한 글자 이상 입력해 주세요."}
+            </p>
+          )}
+          <button type="button" className={primaryActionClass} disabled={!valid || actionsDisabled} onClick={() => setPreview(true)}>
+            메시지 미리보기
+          </button>
+        </div>
+      )}
 
-function MessageStageHeader({ title }: { title: string }) {
-  return (
-    <div className="flex items-center gap-3">
-      <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10">
-        <Mail className="size-6 text-primary" />
-      </div>
-      <h2 tabIndex={-1} data-stage-heading>{title}</h2>
-    </div>
+      {(error || contentError) && (
+        <div className="w-full space-y-2">
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {statusFeedback}
+        </div>
+      )}
+    </section>
   );
 }
