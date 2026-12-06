@@ -45,7 +45,12 @@ export function MessageParticipant({ content: initialContent }: {
   const [submission, setSubmission] = useState<MessageAccessResponse | null>(null);
   const inFlight = useRef(false);
   const refreshVersion = useRef(0);
+  const stageRef = useRef<HTMLElement>(null);
   const { length, valid, hasInvalidCharacter } = validateMessage(draft);
+  useEffect(() => {
+    if (submission) stageRef.current?.querySelector<HTMLElement>("[data-stage-heading]")?.focus();
+  }, [submission, preview, content.submissionStatus]);
+
   const contentCode = content.code;
   const status = content.submissionStatus;
 
@@ -173,7 +178,7 @@ export function MessageParticipant({ content: initialContent }: {
     );
   }
   return (
-    <section className="animate-bounce-in w-full space-y-5">
+    <section ref={stageRef} className="animate-bounce-in w-full space-y-5">
       <header className="space-y-2 text-center">
         <p className="text-sm font-bold text-primary">메시지 뽑기 · {messagePhaseLabels[phase]}</p>
         <h1 className="break-words text-2xl font-extrabold text-foreground [overflow-wrap:anywhere]">{content.title}</h1>
@@ -183,7 +188,7 @@ export function MessageParticipant({ content: initialContent }: {
         {submission.submitted ? (
           <>
             <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/10"><MailCheck className="size-7 text-primary" /></div>
-            <h2>메시지를 보냈어요</h2>
+            <h2 tabIndex={-1} data-stage-heading>메시지를 보냈어요</h2>
             {submission.canRewrite && status === "OPEN" && !refreshing && !contentError && (
               <AlertDialog key={submission.messageId}>
                 <AlertDialogTrigger asChild>
@@ -207,16 +212,16 @@ export function MessageParticipant({ content: initialContent }: {
             )}
           </>
         ) : status === "SCHEDULED" ? (
-          <h2>아직 접수 전이에요</h2>
+          <h2 tabIndex={-1} data-stage-heading>아직 접수 전이에요</h2>
         ) : status === "CLOSED" ? (
-          <h2>메시지 접수가 마감됐어요</h2>
+          <h2 tabIndex={-1} data-stage-heading>메시지 접수가 마감됐어요</h2>
         ) : preview ? (
           <>
-            <div className="flex items-center gap-3"><div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10"><Mail className="size-6 text-primary" /></div><h2>보낼 메시지 미리보기</h2></div>
+            <MessageStageHeader title="보낼 메시지 미리보기" />
             <blockquote className="whitespace-pre-wrap break-words min-h-32 rounded-2xl bg-muted/60 p-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
               {draft}
             </blockquote>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <Button className="h-12 flex-1 rounded-2xl" variant="outline" disabled={pending} onClick={() => setPreview(false)}>
                 다시 작성
               </Button>
@@ -227,8 +232,9 @@ export function MessageParticipant({ content: initialContent }: {
           </>
         ) : (
           <>
-            <div className="flex items-center gap-3"><div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10"><Mail className="size-6 text-primary" /></div><h2>메시지 작성</h2></div>
+            <MessageStageHeader title="메시지 작성" />
             <p className="rounded-2xl bg-muted/60 px-4 py-3 text-sm leading-relaxed text-muted-foreground">주최자가 메시지를 읽을 수 있어요. 연락처 등 개인정보는 적지 마세요.</p>
+            <div className="space-y-2">
             <label htmlFor="letter" className="block text-sm font-bold">메시지 본문</label>
             <Textarea
               id="letter"
@@ -241,6 +247,7 @@ export function MessageParticipant({ content: initialContent }: {
             <p className="text-right text-sm text-muted-foreground" aria-live="polite">
               {length} / {MESSAGE_MAX_LENGTH}자
             </p>
+            </div>
             {!valid && draft && (
               <p role="alert" className="text-sm text-destructive">
                 {length > MESSAGE_MAX_LENGTH
@@ -259,5 +266,16 @@ export function MessageParticipant({ content: initialContent }: {
         {statusFeedback}
       </Card>
     </section>
+  );
+}
+
+function MessageStageHeader({ title }: { title: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10">
+        <Mail className="size-6 text-primary" />
+      </div>
+      <h2 tabIndex={-1} data-stage-heading>{title}</h2>
+    </div>
   );
 }
