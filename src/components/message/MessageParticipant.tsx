@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import ContentStateCard from "@/components/draw/ContentStateCard";
-import { isUncertainWrite, MESSAGE_MAX_LENGTH, messageError, messagePhase, messagePhaseLabels, validateMessage } from "@/lib/messageDraw";
+import { isUncertainWrite, MESSAGE_MAX_LENGTH, messageError, validateMessage } from "@/lib/messageDraw";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getParticipantContentDetail } from "@/api/client";
 import type { MessageAccessResponse, ParticipantContentDetailResponse } from "@/api/types";
@@ -145,7 +145,6 @@ export function MessageParticipant({ content: initialContent }: {
   }
 
   if (!status) return <ContentStateCard type="error" onHome={() => navigate("/")} />;
-  const phase = messagePhase(status);
   const pending = busy || refreshing;
   const actionsDisabled = pending || Boolean(contentError);
   const statusFeedback = contentError && (
@@ -158,11 +157,6 @@ export function MessageParticipant({ content: initialContent }: {
   if (!submission) {
     return (
       <>
-        {status !== "OPEN" && (
-          <p className="mb-4 text-center text-sm font-bold text-primary">
-            메시지 뽑기 · {messagePhaseLabels[phase]}
-          </p>
-        )}
         <CodeInputCard
           title={content.title}
           description={content.description}
@@ -185,9 +179,6 @@ export function MessageParticipant({ content: initialContent }: {
   return (
     <section ref={stageRef} className="animate-bounce-in flex flex-col items-center gap-5 w-full max-w-sm mx-auto">
       <header className="w-full text-center space-y-2 [overflow-wrap:anywhere]">
-        {status !== "OPEN" && (
-          <p className="text-sm font-bold text-primary">메시지 뽑기 · {messagePhaseLabels[phase]}</p>
-        )}
         <h1 className="text-2xl font-extrabold text-foreground">{content.title}</h1>
         {content.description && <p className="text-muted-foreground text-sm">{content.description}</p>}
       </header>
