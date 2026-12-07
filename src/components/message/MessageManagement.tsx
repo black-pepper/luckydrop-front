@@ -246,13 +246,8 @@ export function MessageManagement({ content }: { content: ManageContentDetailRes
         </TabsContent>
         <TabsContent value="draw" className="space-y-4">
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
+            <CardHeader className="pb-2">
               <CardTitle className="text-base">메시지 뽑기</CardTitle>
-              {summary && !loadError && (
-                <Button variant="outline" size="sm" disabled={disabled} onClick={refresh}>
-                  새로고침
-                </Button>
-              )}
             </CardHeader>
             <CardContent className="space-y-4 pt-2">
               {initialFeedback}

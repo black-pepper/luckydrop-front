@@ -217,7 +217,8 @@ it("coalesces tab refreshes and retains sorted history through a failed revalida
       .toEqual(["가장 최근", "가장 최근 직전", "동률 두 번째", "동률 첫 번째", "잘못된 시각", "시각 없음"]);
   };
   expectHistory();
-  fireEvent.click(button("새로고침"));
+  expect(screen.queryByRole("button", { name: "새로고침" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "다시 불러오기" })).toBeNull();
   tab("받은 메시지");
   expect(screen.getByText("미추첨")).toBeVisible();
   tab("메시지 뽑기");
@@ -231,6 +232,7 @@ it("coalesces tab refreshes and retains sorted history through a failed revalida
   fireEvent.click(button("다시 불러오기"));
   await waitFor(() => expect(button("메시지 한 장 뽑기")).toBeEnabled());
   expectHistory();
+  expect(screen.queryByRole("button", { name: "다시 불러오기" })).toBeNull();
 });
 
 it("keeps an ambiguous draw locked until the list has been refreshed successfully", async () => {
