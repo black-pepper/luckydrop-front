@@ -1,3 +1,4 @@
+import { ParticipantIcon } from "./ParticipantPresentation";
 import { filterCodeInput } from "@/lib/formValidation";
 import { useId, useState } from "react";
 import { Gift, AlertCircle, Mail } from "lucide-react";
@@ -39,11 +40,9 @@ const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, 
 
   return (
     <div className="animate-bounce-in flex flex-col items-center gap-6 w-full max-w-sm mx-auto">
-      <div className="animate-float">
-        <div className="w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center">
+      <ParticipantIcon>
           <Icon className="w-10 h-10 text-primary" />
-        </div>
-      </div>
+      </ParticipantIcon>
 
       <div className="text-center space-y-2">
         <h1 className="text-2xl font-extrabold text-foreground">{title ?? "🎉 럭키 드로우"}</h1>

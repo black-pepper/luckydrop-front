@@ -1,3 +1,4 @@
+import { ParticipantCard, ParticipantIcon, PrimaryAction, ResultIcon, ResultSurface, StateText } from "@/components/draw/ParticipantPresentation";
 import { useLocation, useNavigate } from "react-router-dom";
 import ContentStateCard from "@/components/draw/ContentStateCard";
 import { isUncertainWrite, MESSAGE_MAX_LENGTH, messageError, messagePhase, messagePhaseLabels, validateMessage } from "@/lib/messageDraw";
@@ -46,7 +47,6 @@ const stageDetails = {
   },
 } as const;
 
-const primaryActionClass = "w-full h-14 rounded-2xl bg-primary text-primary-foreground font-bold text-lg shadow-[var(--shadow-soft)] hover:brightness-105 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none transition-all";
 
 export function MessageParticipant({ content: initialContent }: {
   content: ParticipantContentDetailResponse;
@@ -219,16 +219,14 @@ export function MessageParticipant({ content: initialContent }: {
 
   return (
     <section className="animate-bounce-in max-sm:animate-none! motion-reduce:animate-none! flex flex-col items-center gap-6 w-full">
-      <div className="w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center" aria-hidden="true">
-        <Icon className="w-10 h-10 text-primary" />
-      </div>
+      <ParticipantIcon><Icon aria-hidden="true" className="w-10 h-10 text-primary" /></ParticipantIcon>
 
       <header className="w-full text-center space-y-2 [overflow-wrap:anywhere]">
         <h1 className="text-2xl font-extrabold text-foreground">{content.title}</h1>
         {content.description && <p className="text-sm text-muted-foreground">{content.description}</p>}
       </header>
 
-      <div className="w-full space-y-2 text-center">
+      {stage === "complete" ? <ResultSurface><ResultIcon /><div className="animate-pop text-6xl py-2" style={{ animationDelay: "0.2s", animationFillMode: "backwards" }}>✨</div><h2 ref={headingRef} tabIndex={-1} className="text-xl font-extrabold text-card-foreground animate-pop focus:outline-none" style={{ animationDelay: "0.35s", animationFillMode: "backwards" }}>{title}</h2><p className="text-sm text-muted-foreground">{stageDetails.complete.description}</p>{messageStatus && <p className="text-sm font-semibold text-foreground">{messageStatus}</p>}</ResultSurface> : <div className="w-full text-center"><StateText>
         <h2 ref={headingRef} tabIndex={-1} className="text-xl font-extrabold text-foreground focus:outline-none">
           {title}
         </h2>
@@ -237,10 +235,7 @@ export function MessageParticipant({ content: initialContent }: {
             {details.description}
           </p>
         )}
-        {stage === "complete" && messageStatus && (
-          <p className="text-sm font-semibold text-foreground">{messageStatus}</p>
-        )}
-      </div>
+      </StateText></div>}
 
       {stage === "complete" ? (
         (actionFeedback || canRewrite) && (
@@ -249,9 +244,9 @@ export function MessageParticipant({ content: initialContent }: {
             {canRewrite && (
               <AlertDialog key={submission.messageId}>
                 <AlertDialogTrigger asChild>
-                  <button type="button" className={primaryActionClass} disabled={actionsDisabled} aria-describedby={actionErrorIds}>
+                  <PrimaryAction type="button" disabled={actionsDisabled} aria-describedby={actionErrorIds}>
                     새로 작성하기
-                  </button>
+                  </PrimaryAction>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
@@ -273,19 +268,19 @@ export function MessageParticipant({ content: initialContent }: {
         )
       ) : stage === "preview" ? (
         <div className="w-full space-y-3">
-          <blockquote className="min-h-32 whitespace-pre-wrap rounded-2xl border border-border bg-card px-4 py-3 text-sm leading-relaxed [overflow-wrap:anywhere]">
+          <ParticipantCard><blockquote className="min-h-32 whitespace-pre-wrap rounded-2xl border border-border bg-card px-4 py-3 text-sm leading-relaxed [overflow-wrap:anywhere]">
             {draft}
-          </blockquote>
+          </blockquote></ParticipantCard>
           <button type="button" className="w-full h-12 rounded-2xl border border-primary/30 bg-primary/10 text-foreground font-semibold hover:bg-primary/20 disabled:opacity-50 disabled:pointer-events-none transition-all" disabled={pending} onClick={() => setPreview(false)}>
             다시 작성
           </button>
           {actionFeedback}
-          <button type="button" className={primaryActionClass} disabled={actionsDisabled || !valid} aria-describedby={actionErrorIds} onClick={() => void save()}>
+          <PrimaryAction type="button" disabled={actionsDisabled || !valid} aria-describedby={actionErrorIds} onClick={() => void save()}>
             메시지 보내기
-          </button>
+          </PrimaryAction>
         </div>
       ) : stage === "compose" ? (
-        <div className="w-full space-y-3">
+        <ParticipantCard>
           <div className="space-y-2">
             <label htmlFor="letter" className="block text-sm font-bold">메시지 본문</label>
             <Textarea
@@ -312,10 +307,10 @@ export function MessageParticipant({ content: initialContent }: {
             )}
           </div>
           {actionFeedback}
-          <button type="button" className={primaryActionClass} disabled={!valid || actionsDisabled} aria-describedby={actionErrorIds} onClick={() => setPreview(true)}>
+          <PrimaryAction type="button" disabled={!valid || actionsDisabled} aria-describedby={actionErrorIds} onClick={() => setPreview(true)}>
             메시지 미리보기
-          </button>
-        </div>
+          </PrimaryAction>
+        </ParticipantCard>
       ) : actionFeedback && <div className="w-full">{actionFeedback}</div>}
     </section>
   );
