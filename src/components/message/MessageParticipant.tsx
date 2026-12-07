@@ -219,23 +219,49 @@ export function MessageParticipant({ content: initialContent }: {
 
   return (
     <section className="animate-bounce-in max-sm:animate-none! motion-reduce:animate-none! flex flex-col items-center gap-6 w-full">
-      <ParticipantIcon><Icon aria-hidden="true" className="w-10 h-10 text-primary" /></ParticipantIcon>
+      <ParticipantIcon reduceMotion>
+        <Icon aria-hidden="true" className="w-10 h-10 text-primary" />
+      </ParticipantIcon>
 
       <header className="w-full text-center space-y-2 [overflow-wrap:anywhere]">
         <h1 className="text-2xl font-extrabold text-foreground">{content.title}</h1>
         {content.description && <p className="text-sm text-muted-foreground">{content.description}</p>}
       </header>
 
-      {stage === "complete" ? <ResultSurface><ResultIcon /><div className="animate-pop text-6xl py-2" style={{ animationDelay: "0.2s", animationFillMode: "backwards" }}>✨</div><h2 ref={headingRef} tabIndex={-1} className="text-xl font-extrabold text-card-foreground animate-pop focus:outline-none" style={{ animationDelay: "0.35s", animationFillMode: "backwards" }}>{title}</h2><p className="text-sm text-muted-foreground">{stageDetails.complete.description}</p>{messageStatus && <p className="text-sm font-semibold text-foreground">{messageStatus}</p>}</ResultSurface> : <div className="w-full text-center"><StateText>
-        <h2 ref={headingRef} tabIndex={-1} className="text-xl font-extrabold text-foreground focus:outline-none">
-          {title}
-        </h2>
-        {"description" in details && (
-          <p id={stage === "compose" ? "letter-guidance" : undefined} className="text-sm text-muted-foreground">
-            {details.description}
-          </p>
-        )}
-      </StateText></div>}
+      {stage === "complete" ? (
+        <ResultSurface>
+          <ResultIcon reduceMotion />
+          <div
+            className="animate-pop motion-reduce:animate-none! text-6xl py-2"
+            style={{ animationDelay: "0.2s", animationFillMode: "backwards" }}
+          >
+            ✨
+          </div>
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-xl font-extrabold text-card-foreground animate-pop motion-reduce:animate-none! focus:outline-none"
+            style={{ animationDelay: "0.35s", animationFillMode: "backwards" }}
+          >
+            {title}
+          </h2>
+          <p className="text-sm text-muted-foreground">{stageDetails.complete.description}</p>
+          {messageStatus && <p className="text-sm font-semibold text-foreground">{messageStatus}</p>}
+        </ResultSurface>
+      ) : (
+        <div className="w-full text-center">
+          <StateText>
+            <h2 ref={headingRef} tabIndex={-1} className="text-xl font-extrabold text-foreground focus:outline-none">
+              {title}
+            </h2>
+            {"description" in details && (
+              <p id={stage === "compose" ? "letter-guidance" : undefined} className="text-sm text-muted-foreground">
+                {details.description}
+              </p>
+            )}
+          </StateText>
+        </div>
+      )}
 
       {stage === "complete" ? (
         (actionFeedback || canRewrite) && (
@@ -268,9 +294,11 @@ export function MessageParticipant({ content: initialContent }: {
         )
       ) : stage === "preview" ? (
         <div className="w-full space-y-3">
-          <ParticipantCard><blockquote className="min-h-32 whitespace-pre-wrap rounded-2xl border border-border bg-card px-4 py-3 text-sm leading-relaxed [overflow-wrap:anywhere]">
-            {draft}
-          </blockquote></ParticipantCard>
+          <ParticipantCard>
+            <blockquote className="min-h-32 whitespace-pre-wrap rounded-2xl border border-border bg-card px-4 py-3 text-sm leading-relaxed [overflow-wrap:anywhere]">
+              {draft}
+            </blockquote>
+          </ParticipantCard>
           <button type="button" className="w-full h-12 rounded-2xl border border-primary/30 bg-primary/10 text-foreground font-semibold hover:bg-primary/20 disabled:opacity-50 disabled:pointer-events-none transition-all" disabled={pending} onClick={() => setPreview(false)}>
             다시 작성
           </button>

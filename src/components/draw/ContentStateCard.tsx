@@ -27,7 +27,7 @@ const ContentStateCard = ({ type, message, onHome }: ContentStateCardProps) => {
   return (
     <div className="animate-bounce-in flex flex-col items-center gap-6 w-full max-w-sm mx-auto text-center">
       <ParticipantIcon>
-          <Icon className={`w-10 h-10 text-primary ${isLoading ? "animate-spin" : ""}`} />
+        <Icon className={`w-10 h-10 text-primary ${isLoading ? "animate-spin" : ""}`} />
       </ParticipantIcon>
 
       <StateText>

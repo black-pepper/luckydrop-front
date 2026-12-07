@@ -41,7 +41,7 @@ const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, 
   return (
     <div className="animate-bounce-in flex flex-col items-center gap-6 w-full max-w-sm mx-auto">
       <ParticipantIcon>
-          <Icon className="w-10 h-10 text-primary" />
+        <Icon className="w-10 h-10 text-primary" />
       </ParticipantIcon>
 
       <div className="text-center space-y-2">
