@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getParticipantContentDetail } from "@/api/client";
 import type { MessageAccessResponse, ParticipantContentDetailResponse } from "@/api/types";
 import { useMessagePeriod } from "@/hooks/useMessagePeriod";
-import { Archive, Check, Clock, Mail, Sparkles } from "lucide-react";
+import { Archive, Check, Clock, Mail, MailCheck, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import CodeInputCard from "@/components/draw/CodeInputCard";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,7 +33,7 @@ const stageDetails = {
     title: "메시지 작성",
     description: "주최자가 메시지를 읽을 수 있어요. 연락처 등 개인정보는 적지 마세요.",
   },
-  preview: { Icon: Sparkles, title: "보낼 메시지 미리보기" },
+  preview: { Icon: Sparkles, title: "메시지 미리보기" },
   complete: { Icon: Check, title: "메시지를 보냈어요", description: "작성한 메시지는 주최자가 읽을 수 있어요." },
   scheduled: {
     Icon: Clock,
@@ -237,13 +237,7 @@ export function MessageParticipant({ content: initialContent }: {
 
       {stage === "complete" && (
         <ResultSurface>
-          <ResultIcon reduceMotion />
-          <div
-            className="animate-pop motion-reduce:animate-none! text-6xl py-2"
-            style={{ animationDelay: "0.2s", animationFillMode: "backwards" }}
-          >
-            ✨
-          </div>
+          <ResultIcon reduceMotion icon={MailCheck} />
           <h2
             ref={headingRef}
             tabIndex={-1}
@@ -288,8 +282,9 @@ export function MessageParticipant({ content: initialContent }: {
         )
       ) : stage === "preview" ? (
         <ParticipantCard>
-          <h2 ref={headingRef} tabIndex={-1} className="sr-only">{title}</h2>
-          <blockquote className="min-h-32 whitespace-pre-wrap rounded-2xl border border-border bg-card px-4 py-3 text-sm leading-relaxed [overflow-wrap:anywhere]">
+          <h2 ref={headingRef} tabIndex={-1} className="text-xl font-extrabold text-card-foreground focus:outline-none">{title}</h2>
+          <p className="text-sm text-muted-foreground">보낼 메시지를 확인해 주세요.</p>
+          <blockquote className="min-h-32 whitespace-pre-wrap rounded-2xl border border-border bg-muted/60 px-4 py-3 text-sm leading-relaxed [overflow-wrap:anywhere]">
             {draft}
           </blockquote>
           <button type="button" className="w-full h-12 rounded-2xl border border-primary/30 bg-primary/10 text-foreground font-semibold hover:bg-primary/20 disabled:opacity-50 disabled:pointer-events-none transition-all" disabled={pending} onClick={() => setPreview(false)}>
@@ -303,7 +298,7 @@ export function MessageParticipant({ content: initialContent }: {
       ) : stage === "compose" ? (
         <ParticipantCard>
           <ParticipantHeader />
-          <h2 ref={headingRef} tabIndex={-1} className="sr-only">{title}</h2>
+          <h2 ref={headingRef} tabIndex={-1} className="text-xl font-extrabold text-card-foreground focus:outline-none">{title}</h2>
           <p id="letter-guidance" className="text-sm text-muted-foreground">{stageDetails.compose.description}</p>
           <div className="space-y-2">
             <label htmlFor="letter" className="block text-sm font-bold">메시지 본문</label>
@@ -315,7 +310,6 @@ export function MessageParticipant({ content: initialContent }: {
               rows={5}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="기억에 남는 순간을 들려주세요"
             />
             <p className="text-right text-sm text-muted-foreground" aria-live="polite">
               {length} / {MESSAGE_MAX_LENGTH}자

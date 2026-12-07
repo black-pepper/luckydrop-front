@@ -216,12 +216,17 @@ it("keeps participant guidance and preview actions in their cards without repeat
   const composeCard = input.closest<HTMLElement>("div.bg-card");
   expect(composeCard).not.toBeNull();
   expect(within(composeCard!).getByText("환영합니다!")).toBeVisible();
+  expect(within(composeCard!).getByRole("heading", { name: "메시지 작성" })).toBeVisible();
+  expect(input).not.toHaveAttribute("placeholder");
   expect(within(composeCard!).getByText(/주최자가 메시지를 읽을 수 있어요/)).toBeVisible();
   expect(within(composeCard!).getByRole("button", { name: "메시지 미리보기" })).toBeDisabled();
   prepare("안녕하세요");
-  expect(screen.getByRole("heading", { name: "보낼 메시지 미리보기" })).toHaveFocus();
+  expect(screen.getByRole("heading", { name: "메시지 미리보기" })).toHaveFocus();
   const previewCard = screen.getByText("안녕하세요").closest<HTMLElement>("div.bg-card");
   expect(previewCard).not.toBeNull();
+  expect(within(previewCard!).getByRole("heading", { name: "메시지 미리보기" })).toBeVisible();
+  expect(within(previewCard!).getByText("보낼 메시지를 확인해 주세요.")).toBeVisible();
+  expect(screen.getByText("안녕하세요")).toHaveClass("bg-muted/60");
   expect(within(previewCard!).getByRole("button", { name: "다시 작성" })).toBeVisible();
   expect(within(previewCard!).getByRole("button", { name: "메시지 보내기" })).toBeVisible();
 });

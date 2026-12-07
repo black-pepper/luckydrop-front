@@ -1,4 +1,4 @@
-import { Sparkles, User } from "lucide-react";
+import { Sparkles, User, type LucideIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 export function ParticipantCard({ children }: { children: ReactNode }) {
@@ -36,11 +36,11 @@ export function PrimaryAction({ className = "", ...props }: ComponentProps<"butt
   );
 }
 
-export function ResultIcon({ reduceMotion = false }: { reduceMotion?: boolean }) {
+export function ResultIcon({ reduceMotion = false, icon: Icon = Sparkles }: { reduceMotion?: boolean; icon?: LucideIcon }) {
   return (
     <div className="flex justify-center">
       <div className={`animate-pop w-14 h-14 rounded-2xl bg-card/80 flex items-center justify-center${reduceMotion ? " motion-reduce:animate-none!" : ""}`}>
-        <Sparkles className="w-7 h-7 text-primary" />
+        <Icon className="w-7 h-7 text-primary" />
       </div>
     </div>
   );
