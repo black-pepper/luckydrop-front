@@ -1,3 +1,4 @@
+import { ParticipantCard, ParticipantHeader, ParticipantIcon, PrimaryAction, ResultIcon, ResultSurface, StateText } from "@/components/draw/ParticipantPresentation";
 import { useLocation, useNavigate } from "react-router-dom";
 import ContentStateCard from "@/components/draw/ContentStateCard";
 import { isUncertainWrite, MESSAGE_MAX_LENGTH, messageError, messagePhase, messagePhaseLabels, validateMessage } from "@/lib/messageDraw";
@@ -5,9 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getParticipantContentDetail } from "@/api/client";
 import type { MessageAccessResponse, ParticipantContentDetailResponse } from "@/api/types";
 import { useMessagePeriod } from "@/hooks/useMessagePeriod";
-import { MailCheck } from "lucide-react";
+import { Archive, Check, Clock, Mail, MailCheck, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import CodeInputCard from "@/components/draw/CodeInputCard";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -27,6 +27,27 @@ import {
   verifyMessageInvitation,
 } from "@/api/messageDraw";
 
+const stageDetails = {
+  compose: {
+    Icon: Mail,
+    title: "메시지 작성",
+    description: "주최자가 메시지를 읽을 수 있어요. 연락처 등 개인정보는 적지 마세요.",
+  },
+  preview: { Icon: Sparkles, title: "메시지 미리보기" },
+  complete: { Icon: Check, title: "메시지를 보냈어요", description: "작성한 메시지는 주최자가 읽을 수 있어요." },
+  scheduled: {
+    Icon: Clock,
+    title: "아직 접수 전이에요",
+    description: "접수가 시작되면 이 링크에서 메시지를 작성할 수 있어요.",
+  },
+  closed: {
+    Icon: Archive,
+    title: "메시지 접수가 마감됐어요",
+    description: "이 이벤트에는 더 이상 메시지를 보낼 수 없어요.",
+  },
+} as const;
+
+
 export function MessageParticipant({ content: initialContent }: {
   content: ParticipantContentDetailResponse;
 }) {
@@ -45,9 +66,22 @@ export function MessageParticipant({ content: initialContent }: {
   const [submission, setSubmission] = useState<MessageAccessResponse | null>(null);
   const inFlight = useRef(false);
   const refreshVersion = useRef(0);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const { length, valid, hasInvalidCharacter } = validateMessage(draft);
+
   const contentCode = content.code;
   const status = content.submissionStatus;
+  let stage: keyof typeof stageDetails | null = null;
+  if (submission && status) {
+    if (submission.submitted) stage = "complete";
+    else if (status === "SCHEDULED") stage = "scheduled";
+    else if (status === "CLOSED") stage = "closed";
+    else stage = preview ? "preview" : "compose";
+  }
+
+  useEffect(() => {
+    if (stage) headingRef.current?.focus({ preventScroll: true });
+  }, [stage]);
 
   useEffect(() => {
     if (!sharedCode) return;
@@ -141,22 +175,19 @@ export function MessageParticipant({ content: initialContent }: {
   }
 
   if (!status) return <ContentStateCard type="error" onHome={() => navigate("/")} />;
-  const phase = messagePhase(status);
   const pending = busy || refreshing;
   const actionsDisabled = pending || Boolean(contentError);
+  const messageStatus = status === "OPEN" ? undefined : messagePhaseLabels[messagePhase(status)];
   const statusFeedback = contentError && (
     <div className="space-y-2">
-      <p role="alert" className="text-sm text-destructive">{contentError}</p>
+      <p id="message-status-error" role="alert" className="text-sm text-destructive">{contentError}</p>
       <Button variant="outline" disabled={pending} onClick={refreshContent}>접수 상태 다시 확인</Button>
     </div>
   );
 
-  if (!submission) {
+  if (!submission || !stage) {
     return (
       <>
-        <p className="mb-4 text-center text-sm font-bold text-primary">
-          메시지 뽑기 · {messagePhaseLabels[phase]}
-        </p>
         <CodeInputCard
           title={content.title}
           description={content.description}
@@ -165,28 +196,71 @@ export function MessageParticipant({ content: initialContent }: {
           loading={busy}
           error={error}
           initialValue={code || sharedCode}
-          messageHint={"주최자가 공유한 초대 코드를 입력해 주세요."}
+          messageHint="주최자가 공유한 초대 코드를 입력해 주세요."
+          messageStatus={messageStatus}
           onSubmit={verify}
         />
-        {statusFeedback}
+        {statusFeedback && <div className="mt-3">{statusFeedback}</div>}
       </>
     );
   }
+
+  const details = stageDetails[stage];
+  const { Icon, title } = details;
+  const canRewrite = submission.canRewrite && status === "OPEN" && !refreshing && !contentError;
+  const draftError = !valid && Boolean(draft);
+  const actionFeedback = (error || contentError) && (
+    <div className="space-y-2">
+      {error && <p id="message-action-error" role="alert" className="text-sm text-destructive">{error}</p>}
+      {statusFeedback}
+    </div>
+  );
+  const actionErrorIds = [error && "message-action-error", contentError && "message-status-error"].filter(Boolean).join(" ") || undefined;
+
   return (
-    <section className="space-y-4">
-      <header className="text-center">
-        <h1 className="text-2xl font-extrabold">{content.title}</h1>
-        <p className="mt-2 text-muted-foreground">{content.description}</p>
-      </header>
-      <Card className="space-y-4 p-5 [&_h2]:text-xl [&_h2]:font-bold">
-        {submission.submitted ? (
-          <>
-            <MailCheck className="size-9 text-primary" />
-            <h2>메시지를 보냈어요</h2>
-            {submission.canRewrite && status === "OPEN" && !refreshing && !contentError && (
+    <section className="animate-bounce-in max-sm:animate-none! motion-reduce:animate-none! flex flex-col items-center gap-6 w-full">
+      {(stage === "scheduled" || stage === "closed") && (
+        <>
+          <ParticipantIcon reduceMotion>
+            <Icon aria-hidden="true" className="w-10 h-10 text-primary" />
+          </ParticipantIcon>
+          <div className="w-full text-center">
+            <StateText>
+              <h2 ref={headingRef} tabIndex={-1} className="text-xl font-extrabold text-foreground focus:outline-none">
+                {title}
+              </h2>
+              <p className="text-sm text-muted-foreground">{stageDetails[stage].description}</p>
+            </StateText>
+          </div>
+        </>
+      )}
+
+      {stage === "complete" && (
+        <ResultSurface>
+          <ResultIcon reduceMotion icon={MailCheck} />
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-xl font-extrabold text-card-foreground animate-pop motion-reduce:animate-none! focus:outline-none"
+            style={{ animationDelay: "0.35s", animationFillMode: "backwards" }}
+          >
+            {title}
+          </h2>
+          <p className="text-sm text-muted-foreground">{stageDetails.complete.description}</p>
+          {messageStatus && <p className="text-sm font-semibold text-foreground">{messageStatus}</p>}
+        </ResultSurface>
+      )}
+
+      {stage === "complete" ? (
+        (actionFeedback || canRewrite) && (
+          <div className="w-full space-y-3">
+            {actionFeedback}
+            {canRewrite && (
               <AlertDialog key={submission.messageId}>
                 <AlertDialogTrigger asChild>
-                  <Button disabled={actionsDisabled}>새로 작성하기</Button>
+                  <PrimaryAction type="button" disabled={actionsDisabled} aria-describedby={actionErrorIds}>
+                    새로 작성하기
+                  </PrimaryAction>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
@@ -204,43 +278,44 @@ export function MessageParticipant({ content: initialContent }: {
                 </AlertDialogContent>
               </AlertDialog>
             )}
-          </>
-        ) : status === "SCHEDULED" ? (
-          <h2>아직 접수 전이에요</h2>
-        ) : status === "CLOSED" ? (
-          <h2>메시지 접수가 마감됐어요</h2>
-        ) : preview ? (
-          <>
-            <h2>보낼 메시지 미리보기</h2>
-            <blockquote className="whitespace-pre-wrap break-words rounded-lg bg-muted p-4 [overflow-wrap:anywhere]">
-              {draft}
-            </blockquote>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" disabled={pending} onClick={() => setPreview(false)}>
-                다시 작성
-              </Button>
-              <Button disabled={actionsDisabled || !valid} onClick={() => void save()}>
-                메시지 보내기
-              </Button>
-            </div>
-          </>
-        ) : (
-          <>
-            <h2>메시지 작성</h2>
-            <p>주최자가 메시지를 읽을 수 있어요. 연락처 등 개인정보는 적지 마세요.</p>
-            <label htmlFor="letter">메시지 본문</label>
+          </div>
+        )
+      ) : stage === "preview" ? (
+        <ParticipantCard>
+          <h2 ref={headingRef} tabIndex={-1} className="text-xl font-extrabold text-card-foreground focus:outline-none">{title}</h2>
+          <p className="text-sm text-muted-foreground">보낼 메시지를 확인해 주세요.</p>
+          <blockquote className="min-h-32 whitespace-pre-wrap rounded-2xl border border-border bg-muted/60 px-4 py-3 text-sm leading-relaxed [overflow-wrap:anywhere]">
+            {draft}
+          </blockquote>
+          <button type="button" className="w-full h-12 rounded-2xl border border-primary/30 bg-primary/10 text-foreground font-semibold hover:bg-primary/20 disabled:opacity-50 disabled:pointer-events-none transition-all" disabled={pending} onClick={() => setPreview(false)}>
+            다시 작성
+          </button>
+          {actionFeedback}
+          <PrimaryAction type="button" disabled={actionsDisabled || !valid} aria-describedby={actionErrorIds} onClick={() => void save()}>
+            메시지 보내기
+          </PrimaryAction>
+        </ParticipantCard>
+      ) : stage === "compose" ? (
+        <ParticipantCard>
+          <ParticipantHeader />
+          <h2 ref={headingRef} tabIndex={-1} className="text-xl font-extrabold text-card-foreground focus:outline-none">{title}</h2>
+          <p id="letter-guidance" className="text-sm text-muted-foreground">{stageDetails.compose.description}</p>
+          <div className="space-y-2">
+            <label htmlFor="letter" className="block text-sm font-bold">메시지 본문</label>
             <Textarea
               id="letter"
+              aria-invalid={draftError || undefined}
+              aria-describedby={draftError ? "letter-guidance letter-error" : "letter-guidance"}
+              className="min-h-40 resize-y rounded-2xl bg-card px-4 py-3 text-base leading-relaxed"
               rows={5}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="기억에 남는 순간을 들려주세요"
             />
-            <p className="text-right text-sm" aria-live="polite">
+            <p className="text-right text-sm text-muted-foreground" aria-live="polite">
               {length} / {MESSAGE_MAX_LENGTH}자
             </p>
-            {!valid && draft && (
-              <p role="alert">
+            {draftError && (
+              <p id="letter-error" role="alert" className="text-sm text-destructive">
                 {length > MESSAGE_MAX_LENGTH
                   ? `${MESSAGE_MAX_LENGTH}자 이하로 작성해 주세요.`
                   : hasInvalidCharacter
@@ -248,14 +323,13 @@ export function MessageParticipant({ content: initialContent }: {
                     : "공백 외에 한 글자 이상 입력해 주세요."}
               </p>
             )}
-            <Button disabled={!valid || actionsDisabled} onClick={() => setPreview(true)}>
-              메시지 미리보기
-            </Button>
-          </>
-        )}
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        {statusFeedback}
-      </Card>
+          </div>
+          {actionFeedback}
+          <PrimaryAction type="button" disabled={!valid || actionsDisabled} aria-describedby={actionErrorIds} onClick={() => setPreview(true)}>
+            메시지 미리보기
+          </PrimaryAction>
+        </ParticipantCard>
+      ) : actionFeedback && <div className="w-full">{actionFeedback}</div>}
     </section>
   );
 }
