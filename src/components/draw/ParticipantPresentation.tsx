@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { Sparkles, User } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 export function ParticipantCard({ children }: { children: ReactNode }) {
@@ -48,4 +48,18 @@ export function ResultIcon({ reduceMotion = false }: { reduceMotion?: boolean })
 
 export function StateText({ children }: { children: ReactNode }) {
   return <div className="space-y-2">{children}</div>;
+}
+
+export function ParticipantHeader({ userName }: { userName?: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <div className="w-12 h-12 rounded-2xl bg-secondary/40 flex items-center justify-center">
+        <User className="w-6 h-6 text-secondary-foreground" />
+      </div>
+      <div>
+        <p className="text-sm text-muted-foreground">환영합니다!</p>
+        {userName !== undefined && <p className="text-xl font-extrabold text-card-foreground">{userName} 님</p>}
+      </div>
+    </div>
+  );
 }

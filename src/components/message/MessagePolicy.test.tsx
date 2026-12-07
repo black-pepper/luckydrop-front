@@ -202,3 +202,26 @@ it("grants deletion only to an unopened message and reloads both resources", asy
   expect(getMessageSummary).toHaveBeenCalledTimes(2);
   expect(screen.getByText("뽑은 본문")).toBeVisible();
 });
+
+it("keeps participant guidance and preview actions in their cards without repeating event details", async () => {
+  vi.mocked(verifyMessageInvitation).mockResolvedValue(unused);
+  showParticipant();
+  expect(screen.getByText(content.title)).toBeVisible();
+  expect(screen.getByText(content.description)).toBeVisible();
+  verify();
+  const input = await screen.findByRole("textbox", { name: "메시지 본문" });
+  expect(screen.queryByText(content.title)).toBeNull();
+  expect(screen.queryByText(content.description)).toBeNull();
+  expect(screen.getByRole("heading", { name: "메시지 작성" })).toHaveFocus();
+  const composeCard = input.closest<HTMLElement>("div.bg-card");
+  expect(composeCard).not.toBeNull();
+  expect(within(composeCard!).getByText("환영합니다!")).toBeVisible();
+  expect(within(composeCard!).getByText(/주최자가 메시지를 읽을 수 있어요/)).toBeVisible();
+  expect(within(composeCard!).getByRole("button", { name: "메시지 미리보기" })).toBeDisabled();
+  prepare("안녕하세요");
+  expect(screen.getByRole("heading", { name: "보낼 메시지 미리보기" })).toHaveFocus();
+  const previewCard = screen.getByText("안녕하세요").closest<HTMLElement>("div.bg-card");
+  expect(previewCard).not.toBeNull();
+  expect(within(previewCard!).getByRole("button", { name: "다시 작성" })).toBeVisible();
+  expect(within(previewCard!).getByRole("button", { name: "메시지 보내기" })).toBeVisible();
+});

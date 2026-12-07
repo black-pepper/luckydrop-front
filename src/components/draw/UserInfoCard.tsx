@@ -1,5 +1,5 @@
-import { ParticipantCard, PrimaryAction } from "./ParticipantPresentation";
-import { User, RefreshCw, ClipboardList } from "lucide-react";
+import { ParticipantCard, ParticipantHeader, PrimaryAction } from "./ParticipantPresentation";
+import { RefreshCw, ClipboardList } from "lucide-react";
 import RewardListCard from "./RewardListCard";
 import type { DrawStatus } from "@/api/types";
 
@@ -98,15 +98,7 @@ const UserInfoCard = ({
   return (
     <div className="animate-bounce-in flex flex-col items-center gap-5 w-full max-w-sm mx-auto">
       <ParticipantCard>
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-secondary/40 flex items-center justify-center">
-            <User className="w-6 h-6 text-secondary-foreground" />
-          </div>
-          <div>
-            <p className="text-sm text-muted-foreground">환영합니다!</p>
-            <p className="text-xl font-extrabold text-card-foreground">{userName} 님</p>
-          </div>
-        </div>
+        <ParticipantHeader userName={userName} />
 
         <div className="flex items-center justify-between rounded-2xl bg-muted/60 px-4 py-3">
           <span className="text-sm font-semibold text-muted-foreground">남은 기회</span>
