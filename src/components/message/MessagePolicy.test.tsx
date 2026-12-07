@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -7,7 +7,7 @@ import {
   deleteMessage, drawMessage, getMessageSummary, getReceivedMessages,
   resetMessageSubmission, submitMessage, verifyMessageInvitation,
 } from "@/api/messageDraw";
-import type { ParticipantContentDetailResponse } from "@/api/types";
+import type { ParticipantContentDetailResponse, ReceivedMessage } from "@/api/types";
 import { MessageManagement } from "./MessageManagement";
 import { MessageParticipant } from "./MessageParticipant";
 
@@ -37,6 +37,12 @@ beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
 
 const button = (name: string) => screen.getByRole("button", { name });
+
+function deferredFailure<T>() {
+  let reject: (reason: Error) => void;
+  const promise = new Promise<T>((_, rejectPromise) => { reject = rejectPromise; });
+  return { promise, reject };
+}
 function showParticipant(initialContent: ParticipantContentDetailResponse = content) {
   return render(
     <MemoryRouter initialEntries={["/draw/CONTENT00001#code=T-010_AB"]}>
@@ -157,7 +163,7 @@ it("reloads the period and current submission after a stale open screen rejects 
   expect(verifyMessageInvitation).toHaveBeenCalledTimes(2);
 });
 
-it("refreshes counts and received messages after a lost draw without showing a presumed result", async () => {
+it("shows history from the refreshed list after a lost draw response without another write", async () => {
   const message = { messageId: 42, body: "<script>본문</script>", drawn: false, drawnAt: null };
   vi.mocked(getMessageSummary).mockResolvedValueOnce({
     receivedCount: 1, unopenedCount: 1, submissionStatus: "OPEN", endAt: null, drawState: "AVAILABLE",
@@ -170,17 +176,89 @@ it("refreshes counts and received messages after a lost draw without showing a p
   vi.mocked(drawMessage).mockRejectedValueOnce(new TypeError("NetworkError"));
   render(<MemoryRouter><TooltipProvider><MessageManagement content={content} /></TooltipProvider></MemoryRouter>);
   tab("메시지 뽑기");
-  const draw = button("메시지 한 장 뽑기");
-  await waitFor(() => expect(draw).toBeEnabled());
+  const draw = await screen.findByRole("button", { name: "메시지 한 장 뽑기" });
+  expect(draw).toBeEnabled();
   fireEvent.click(draw);
   fireEvent.click(draw);
-  expect(await screen.findByText("모두 뽑았어요.")).toBeVisible();
+  expect(await screen.findByRole("button", { name: "모두 뽑았어요" })).toBeDisabled();
   expect(drawMessage).toHaveBeenCalledExactlyOnceWith(content.code);
-  expect(screen.queryByText("뽑은 메시지")).toBeNull();
+  expect(screen.getByText("총 1통")).toBeVisible();
+  expect(screen.getAllByText(message.body)).toHaveLength(1);
   tab("받은 메시지");
   expect(await screen.findByText(message.body)).toBeVisible();
   expect(screen.getByText("뽑힘")).toBeVisible();
   expect(screen.queryByRole("button", { name: "메시지 삭제" })).toBeNull();
+});
+
+it("coalesces tab refreshes and retains sorted history through a failed revalidation", async () => {
+  const drawnAt = "2026-11-30T05:00:00Z";
+  const messages: ReceivedMessage[] = [
+    { messageId: 1, body: "동률 첫 번째", drawn: true, drawnAt },
+    { messageId: 6, body: "시각 없음", drawn: true, drawnAt: null },
+    { messageId: 7, body: "잘못된 시각", drawn: true, drawnAt: "invalid" },
+    { messageId: 3, body: "가장 최근", drawn: true, drawnAt: "2026-11-30T06:00:00.000000001Z" },
+    { messageId: 8, body: "가장 최근 직전", drawn: true, drawnAt: "2026-11-30T15:00:00+09:00" },
+    { messageId: 2, body: "동률 두 번째", drawn: true, drawnAt },
+    { messageId: 5, body: "미추첨", drawn: false, drawnAt: null },
+  ];
+  const summary = {
+    receivedCount: 7, unopenedCount: 1, submissionStatus: "OPEN", endAt: null, drawState: "AVAILABLE",
+  } as const;
+  const response = deferredFailure<ReceivedMessage[]>();
+  vi.mocked(getMessageSummary).mockResolvedValue(summary);
+  vi.mocked(getReceivedMessages).mockResolvedValueOnce(messages)
+    .mockReturnValueOnce(response.promise)
+    .mockResolvedValue([...messages].reverse());
+  render(<MemoryRouter><TooltipProvider><MessageManagement content={content} /></TooltipProvider></MemoryRouter>);
+  tab("메시지 뽑기");
+  await screen.findByText("총 6통");
+  const expectHistory = () => {
+    expect(screen.getAllByRole("article").map((row) => row.firstElementChild?.firstElementChild?.textContent))
+      .toEqual(["가장 최근", "가장 최근 직전", "동률 두 번째", "동률 첫 번째", "잘못된 시각", "시각 없음"]);
+  };
+  expectHistory();
+  fireEvent.click(button("새로고침"));
+  tab("받은 메시지");
+  expect(screen.getByText("미추첨")).toBeVisible();
+  tab("메시지 뽑기");
+  expectHistory();
+  expect(screen.queryByText("불러오는 중...")).toBeNull();
+  expect(getReceivedMessages).toHaveBeenCalledTimes(2);
+  await act(async () => response.reject(new TypeError("NetworkError")));
+  expect(screen.getByRole("alert")).toHaveTextContent("마지막으로 불러온 정보");
+  expect(button("메시지 한 장 뽑기")).toBeDisabled();
+  expectHistory();
+  fireEvent.click(button("다시 불러오기"));
+  await waitFor(() => expect(button("메시지 한 장 뽑기")).toBeEnabled());
+  expectHistory();
+});
+
+it("keeps an ambiguous draw locked until the list has been refreshed successfully", async () => {
+  const pending = deferredFailure<ReceivedMessage>();
+  const message = { messageId: 42, body: "본문", drawn: false, drawnAt: null };
+  const summary = {
+    receivedCount: 1, unopenedCount: 1, submissionStatus: "OPEN", endAt: null, drawState: "AVAILABLE",
+  } as const;
+  vi.mocked(getMessageSummary).mockResolvedValue(summary);
+  vi.mocked(getReceivedMessages).mockResolvedValueOnce([message])
+    .mockRejectedValueOnce(new TypeError("NetworkError"))
+    .mockResolvedValue([message]);
+  vi.mocked(drawMessage).mockReturnValueOnce(pending.promise);
+  render(<MemoryRouter><TooltipProvider><MessageManagement content={content} /></TooltipProvider></MemoryRouter>);
+  tab("메시지 뽑기");
+  await waitFor(() => expect(button("메시지 한 장 뽑기")).toBeEnabled());
+  fireEvent.click(button("메시지 한 장 뽑기"));
+  expect(button("뽑는 중...")).toBeDisabled();
+  tab("받은 메시지");
+  tab("메시지 뽑기");
+  expect(getReceivedMessages).toHaveBeenCalledTimes(1);
+  await act(async () => pending.reject(new TypeError("NetworkError")));
+  expect(await screen.findByRole("button", { name: "다시 불러오기" })).toBeEnabled();
+  fireEvent.click(button("메시지 한 장 뽑기"));
+  expect(drawMessage).toHaveBeenCalledTimes(1);
+  fireEvent.click(button("다시 불러오기"));
+  await waitFor(() => expect(button("메시지 한 장 뽑기")).toBeEnabled());
+  expect(drawMessage).toHaveBeenCalledTimes(1);
 });
 
 it("grants deletion only to an unopened message and reloads both resources", async () => {

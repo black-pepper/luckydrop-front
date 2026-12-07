@@ -3,8 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
-export function ManagementListItem({ children, actions }: { children: ReactNode; actions: ReactNode }) {
-  return <article className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3"><div className="min-w-0 flex-1">{children}</div><div className="flex shrink-0 items-center gap-1">{actions}</div></article>;
+export function ManagementListItem({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+  return <article className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3"><div className="min-w-0 flex-1">{children}</div>{actions !== undefined && <div className="flex shrink-0 items-center gap-1">{actions}</div>}</article>;
 }
 
 export const ManagementAction = forwardRef<HTMLButtonElement, ComponentProps<typeof Button> & { label: string }>(function ManagementAction({ label, children, onFocus, ...props }, ref) {

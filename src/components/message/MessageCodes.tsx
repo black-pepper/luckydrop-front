@@ -7,12 +7,11 @@ import type { ManageInvitationCodeResponse } from "@/api/types";
 import {
   InvitationCodeFormCard, InvitationCodeList, type InvitationCodeFormState,
 } from "@/components/manage/InvitationCodeList";
-import { Button } from "@/components/ui/button";
 import { isUncertainWrite, manageMessageError } from "@/lib/messageDraw";
 import { generateCode } from "@/lib/utils";
 
 export function MessageCodes({ contentCode, active }: { contentCode: string; active: boolean }) {
-  const [rows, setRows] = useState<ManageInvitationCodeResponse[]>([]);
+  const [rows, setRows] = useState<ManageInvitationCodeResponse[]>();
   const [add, setAdd] = useState<InvitationCodeFormState | null>(null);
   const [edit, setEdit] = useState<{ id: number; form: InvitationCodeFormState } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -28,17 +27,15 @@ export function MessageCodes({ contentCode, active }: { contentCode: string; act
     if (!mounted.current) return;
     const version = ++readVersion.current;
     setLoading(true);
-    setLoadError("");
     try {
       const list = await getManageInvitationCodesByContent(contentCode);
       if (version !== readVersion.current) return;
       setRows(list);
+      setLoadError("");
       setEdit((current) => current && list.some((row) => row.id === current.id) ? current : null);
       return list;
     } catch (error) {
       if (version !== readVersion.current) return;
-      setRows([]);
-      setEdit(null);
       setLoadError(manageMessageError(error, "추첨 코드를 불러오지 못했어요."));
     } finally {
       if (version === readVersion.current) setLoading(false);
@@ -70,7 +67,7 @@ export function MessageCodes({ contentCode, active }: { contentCode: string; act
     write = false,
     reconcile?: (list: ManageInvitationCodeResponse[]) => void,
   ) {
-    if (inFlight.current || loading) return;
+    if (!mounted.current || inFlight.current || loading || loadError) return;
     inFlight.current = true;
     setPending(true);
     setError("");
@@ -112,90 +109,90 @@ export function MessageCodes({ contentCode, active }: { contentCode: string; act
   }
 
   return (
-    <>
-      <InvitationCodeList
-        inviteCodes={rows}
-        inviteCodesLoading={loading}
-        inviteCodesError={loadError}
-        editingCodeId={edit?.id}
-        copiedCodeId={copied}
-        disabled={pending || loading || Boolean(loadError)}
-        onAdd={() => {
+    <InvitationCodeList
+      inviteCodes={rows ?? []}
+      inviteCodesLoading={!rows && loading && !loadError}
+      inviteCodesError={loadError && (rows ? `${loadError} 마지막으로 불러온 코드를 표시하고 있어요.` : loadError)}
+      showStaleRows={Boolean(rows)}
+      actionError={!add && !edit ? error : undefined}
+      onRetry={refresh}
+      retrying={loading || pending}
+      editingCodeId={edit?.id}
+      copiedCodeId={copied}
+      disabled={pending || loading || Boolean(loadError)}
+      onAdd={() => {
+        setError("");
+        setEdit(null);
+        setAdd({ code: generateCode(), name: "", allowedDrawCount: "1", active: true });
+      }}
+      onEdit={(row) => void run(async () => {
+        const current = await getManageInvitationCode(row.id);
+        setAdd(null);
+        setEdit({
+          id: current.id,
+          form: {
+            code: current.code, name: current.name ?? "",
+            allowedDrawCount: String(current.allowedDrawCount), active: current.active,
+          },
+        });
+      }, "추첨 코드를 불러오지 못했어요.")}
+      onDelete={(row) => {
+        if (!window.confirm("추첨 코드를 폐기할까요? 이 코드는 다시 발급할 수 없어요.")) return;
+        void run(() => deleteManageInvitationCode(row.id), "추첨 코드를 폐기하지 못했어요.", true);
+      }}
+      onCopy={async (row) => {
+        const url = new URL(`/draw/${encodeURIComponent(contentCode)}`, window.location.origin);
+        url.hash = new URLSearchParams({ code: row.code }).toString();
+        try {
+          await navigator.clipboard.writeText(url.href);
           setError("");
-          setEdit(null);
-          setAdd({ code: generateCode(), name: "", allowedDrawCount: "1", active: true });
-        }}
-        onEdit={(row) => void run(async () => {
-          const current = await getManageInvitationCode(row.id);
-          setAdd(null);
-          setEdit({
-            id: current.id,
-            form: {
-              code: current.code, name: current.name ?? "",
-              allowedDrawCount: String(current.allowedDrawCount), active: current.active,
-            },
-          });
-        }, "추첨 코드를 불러오지 못했어요.")}
-        onDelete={(row) => {
-          if (!window.confirm("추첨 코드를 폐기할까요? 이 코드는 다시 발급할 수 없어요.")) return;
-          void run(() => deleteManageInvitationCode(row.id), "추첨 코드를 폐기하지 못했어요.", true);
-        }}
-        onCopy={async (row) => {
-          const url = new URL(`/draw/${encodeURIComponent(contentCode)}`, window.location.origin);
-          url.hash = new URLSearchParams({ code: row.code }).toString();
-          try {
-            await navigator.clipboard.writeText(url.href);
-            setError("");
-            setCopied(row.id);
-          } catch {
-            setError("링크를 복사하지 못했어요.");
-          }
-        }}
-        addForm={
-          add && (
-            <InvitationCodeFormCard
-              title="새 추첨 코드 추가"
-              form={add}
-              onChange={setAdd}
-              onSave={addCode}
-              onCancel={() => { setAdd(null); setError(""); }}
-              saving={pending}
-              disabled={loading || Boolean(loadError)}
-              error={error}
-              singleUse
-            />
-          )
+          setCopied(row.id);
+        } catch {
+          setError("링크를 복사하지 못했어요.");
         }
-        editForm={
-          edit && (
-            <InvitationCodeFormCard
-              title="추첨 코드 수정"
-              form={edit.form}
-              onChange={(form) => setEdit({ ...edit, form })}
-              onSave={() => {
-                const { id, form } = edit;
-                const payload = { name: form.name, active: form.active };
-                void run(async () => {
-                  await updateManageInvitationCode(id, payload);
+      }}
+      addForm={
+        add && (
+          <InvitationCodeFormCard
+            title="새 추첨 코드 추가"
+            form={add}
+            onChange={setAdd}
+            onSave={addCode}
+            onCancel={() => { setAdd(null); setError(""); }}
+            saving={pending}
+            disabled={loading || Boolean(loadError)}
+            error={error}
+            singleUse
+          />
+        )
+      }
+      editForm={
+        edit && (
+          <InvitationCodeFormCard
+            title="추첨 코드 수정"
+            form={edit.form}
+            onChange={(form) => setEdit({ ...edit, form })}
+            onSave={() => {
+              const { id, form } = edit;
+              const payload = { name: form.name, active: form.active };
+              void run(async () => {
+                await updateManageInvitationCode(id, payload);
+                setEdit(null);
+              }, "추첨 코드를 수정하지 못했어요.", true, (list) => {
+                if (list.some((row) => row.id === id && row.name === payload.name && row.active === payload.active)) {
                   setEdit(null);
-                }, "추첨 코드를 수정하지 못했어요.", true, (list) => {
-                  if (list.some((row) => row.id === id && row.name === payload.name && row.active === payload.active)) {
-                    setEdit(null);
-                  }
-                });
-              }}
-              onCancel={() => { setEdit(null); setError(""); }}
-              saving={pending}
-              disabled={loading || Boolean(loadError)}
-              error={error}
-              singleUse
-              isEdit
-            />
-          )
-        }
-      />
-      {error && !add && (!edit || loading || loadError) && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      {loadError && <Button variant="outline" onClick={refresh}>다시 불러오기</Button>}
-    </>
+                }
+              });
+            }}
+            onCancel={() => { setEdit(null); setError(""); }}
+            saving={pending}
+            disabled={loading || Boolean(loadError)}
+            error={error}
+            singleUse
+            isEdit
+          />
+        )
+      }
+    />
   );
 }

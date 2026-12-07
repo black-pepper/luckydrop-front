@@ -126,6 +126,10 @@ interface ListProps<T extends CodeRow> {
   inviteCodes: T[];
   inviteCodesLoading?: boolean;
   inviteCodesError?: string | null;
+  showStaleRows?: boolean;
+  actionError?: string;
+  onRetry?: () => void;
+  retrying?: boolean;
   addForm?: React.ReactNode;
   editForm?: React.ReactNode;
   editingCodeId?: T["id"] | null;
@@ -140,6 +144,10 @@ export function InvitationCodeList<T extends CodeRow>({
   inviteCodes,
   inviteCodesLoading,
   inviteCodesError,
+  showStaleRows,
+  actionError,
+  onRetry,
+  retrying,
   addForm,
   editForm,
   editingCodeId,
@@ -167,12 +175,19 @@ export function InvitationCodeList<T extends CodeRow>({
             불러오는 중...
           </p>
         )}
-        {!inviteCodesLoading && inviteCodesError && (
+        {!onRetry && !inviteCodesLoading && inviteCodesError && (
           <p className="text-center text-destructive py-6 text-sm">
             {inviteCodesError}
           </p>
         )}
-        {!inviteCodesLoading && !inviteCodesError && (
+        {onRetry && inviteCodesError && (
+          <div className="space-y-2">
+            <p role="alert" className="text-sm text-destructive">{inviteCodesError}</p>
+            <Button variant="outline" size="sm" disabled={retrying} onClick={onRetry}>다시 불러오기</Button>
+          </div>
+        )}
+        {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
+        {!inviteCodesLoading && (!inviteCodesError || showStaleRows) && (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[600px] text-sm">
               <thead>
