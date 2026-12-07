@@ -43,9 +43,9 @@ function compareDrawnMessages(first: ReceivedMessage, second: ReceivedMessage) {
 }
 
 const drawLabels: Record<MessageSummary["drawState"], string> = {
-  NOT_STARTED: "접수 시작 후 뽑기 가능",
-  EMPTY: "받은 메시지 없음",
-  ALL_OPENED: "모두 뽑았어요",
+  NOT_STARTED: "아직 접수가 시작되지 않았습니다",
+  EMPTY: "도착한 메시지가 없습니다",
+  ALL_OPENED: "받은 메시지를 모두 뽑았습니다",
   AVAILABLE: "메시지 한 장 뽑기",
 };
 
@@ -246,25 +246,47 @@ export function MessageManagement({ content }: { content: ManageContentDetailRes
         </TabsContent>
         <TabsContent value="draw" className="space-y-4">
           <Card>
-            <CardHeader className="pb-2">
+            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
               <CardTitle className="text-base">메시지 뽑기</CardTitle>
+              {summary && !loadError && (
+                <Button variant="outline" size="sm" disabled={disabled} onClick={refresh}>
+                  새로고침
+                </Button>
+              )}
             </CardHeader>
             <CardContent className="space-y-4 pt-2">
               {initialFeedback}
               {summary && (
                 <>
-                  <div className="grid grid-cols-2 gap-3">
-                    <ContentInfoField label="받은 메시지" value={`${summary.receivedCount}통`} />
-                    <ContentInfoField label="뽑을 수 있는 메시지" value={`${summary.unopenedCount}통`} />
-                    <ContentInfoField label="접수 상태" value={messagePhaseLabels[messagePhase(summary.submissionStatus)]} />
-                    <ContentInfoField label="접수 마감" value={formatDate(summary.endAt)} />
-                  </div>
+                  <dl className="grid grid-cols-2 gap-3">
+                    <div className="rounded-lg bg-muted/60 p-4 space-y-2">
+                      <dt className="text-sm font-medium text-muted-foreground">받은 메시지</dt>
+                      <dd className="text-3xl font-bold text-foreground">
+                        {summary.receivedCount}<span className="ml-1 text-sm font-normal text-muted-foreground">통</span>
+                      </dd>
+                    </div>
+                    <div className="rounded-lg bg-muted/60 p-4 space-y-2">
+                      <dt className="text-sm font-medium text-muted-foreground">뽑을 수 있는 메시지</dt>
+                      <dd className="text-3xl font-bold text-foreground">
+                        {summary.unopenedCount}<span className="ml-1 text-sm font-normal text-muted-foreground">통</span>
+                      </dd>
+                    </div>
+                  </dl>
+                  <p className="text-sm text-muted-foreground">
+                    {messagePhaseLabels[messagePhase(summary.submissionStatus)]} · {Number.isFinite(dateOrder(summary.endAt))
+                      ? `마감 ${new Date(summary.endAt).toLocaleString("ko-KR", {
+                        year: "numeric", month: "numeric", day: "numeric",
+                        hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+                      })}`
+                      : "마감 시각 미지정"}
+                  </p>
                   <Button
-                    variant={summary.drawState === "AVAILABLE" ? "default" : "outline"}
+                    variant={summary.drawState === "AVAILABLE" ? "default" : "secondary"}
+                    className={`w-full h-11 font-semibold${summary.drawState === "AVAILABLE" ? "" : " bg-muted text-muted-foreground"}`}
                     disabled={disabled || summary.drawState !== "AVAILABLE"}
                     onClick={handleDraw}
                   >
-                    {action === "draw" ? "뽑는 중..." : drawLabels[summary.drawState]}
+                    {action === "draw" ? "메시지를 뽑는 중..." : drawLabels[summary.drawState]}
                   </Button>
                 </>
               )}
@@ -275,20 +297,25 @@ export function MessageManagement({ content }: { content: ManageContentDetailRes
             </CardContent>
           </Card>
           <Card>
-            <CardHeader className="pb-2">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-base">뽑은 메시지</CardTitle>
+              {drawnMessages && (
+                <span className="text-sm text-muted-foreground" aria-live="polite">총 {drawnMessages.length}통</span>
+              )}
             </CardHeader>
             <CardContent className="space-y-3 pt-2">
               {!snapshot && !loadError && <p className={listStatusClass}>불러오는 중...</p>}
               {drawnMessages && (
                 <>
-                  <p className="text-sm text-muted-foreground" aria-live="polite">총 {drawnMessages.length}통</p>
                   {drawnMessages.length === 0 && <p className={listStatusClass}>뽑은 메시지가 없습니다</p>}
-                  {drawnMessages.map((item) => (
-                    <ManagementListItem key={item.messageId}>
+                  {drawnMessages.map((item, index) => (
+                    <article key={item.messageId} className="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        <span>{drawnMessages.length - index}번째</span>
+                        <span className="ml-auto text-right">뽑은 시각 {formatDate(item.drawnAt)}</span>
+                      </div>
                       <p className={messageBodyClass}>{item.body}</p>
-                      <p className="mt-2 text-xs text-muted-foreground">뽑은 시각 {formatDate(item.drawnAt)}</p>
-                    </ManagementListItem>
+                    </article>
                   ))}
                 </>
               )}
