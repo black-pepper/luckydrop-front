@@ -180,7 +180,7 @@ it("shows history from the refreshed list after a lost draw response without ano
   expect(draw).toBeEnabled();
   fireEvent.click(draw);
   fireEvent.click(draw);
-  expect(await screen.findByRole("button", { name: "모두 뽑았어요" })).toBeDisabled();
+  expect(await screen.findByRole("button", { name: "받은 메시지를 모두 뽑았습니다" })).toBeDisabled();
   expect(drawMessage).toHaveBeenCalledExactlyOnceWith(content.code);
   expect(screen.getByText("총 1통")).toBeVisible();
   expect(screen.getAllByText(message.body)).toHaveLength(1);
@@ -213,12 +213,14 @@ it("coalesces tab refreshes and retains sorted history through a failed revalida
   tab("메시지 뽑기");
   await screen.findByText("총 6통");
   const expectHistory = () => {
-    expect(screen.getAllByRole("article").map((row) => row.firstElementChild?.firstElementChild?.textContent))
+    expect(screen.getAllByRole("article").map((row) => row.querySelector("p")?.textContent))
       .toEqual(["가장 최근", "가장 최근 직전", "동률 두 번째", "동률 첫 번째", "잘못된 시각", "시각 없음"]);
   };
   expectHistory();
-  expect(screen.queryByRole("button", { name: "새로고침" })).toBeNull();
+  expect(screen.getAllByRole("article").map((row) => row.querySelector("span")?.textContent))
+    .toEqual(["6번째", "5번째", "4번째", "3번째", "2번째", "1번째"]);
   expect(screen.queryByRole("button", { name: "다시 불러오기" })).toBeNull();
+  fireEvent.click(button("새로고침"));
   tab("받은 메시지");
   expect(screen.getByText("미추첨")).toBeVisible();
   tab("메시지 뽑기");
@@ -250,7 +252,7 @@ it("keeps an ambiguous draw locked until the list has been refreshed successfull
   tab("메시지 뽑기");
   await waitFor(() => expect(button("메시지 한 장 뽑기")).toBeEnabled());
   fireEvent.click(button("메시지 한 장 뽑기"));
-  expect(button("뽑는 중...")).toBeDisabled();
+  expect(button("메시지를 뽑는 중...")).toBeDisabled();
   tab("받은 메시지");
   tab("메시지 뽑기");
   expect(getReceivedMessages).toHaveBeenCalledTimes(1);
