@@ -1,7 +1,8 @@
 import { ParticipantCard, ParticipantHeader, ParticipantIcon, PrimaryAction, ResultIcon, ResultSurface, StateText } from "@/components/draw/ParticipantPresentation";
 import { useLocation, useNavigate } from "react-router-dom";
 import ContentStateCard from "@/components/draw/ContentStateCard";
-import { isUncertainWrite, MESSAGE_MAX_LENGTH, messageError, messagePhase, messagePhaseLabels, validateMessage } from "@/lib/messageDraw";
+import { isUncertainWrite, getApiErrorMessage } from "@/lib/apiError";
+import { MESSAGE_MAX_LENGTH, messagePhase, messagePhaseLabels, validateMessage } from "@/lib/messageDraw";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getParticipantContentDetail } from "@/api/client";
 import type { MessageAccessResponse, ParticipantContentDetailResponse } from "@/api/types";
@@ -104,7 +105,7 @@ export function MessageParticipant({ content: initialContent }: {
       setContentError("");
     } catch (error) {
       if (version === refreshVersion.current) {
-        setContentError(messageError(error, "접수 상태를 불러오지 못했어요."));
+        setContentError(getApiErrorMessage(error, "접수 상태를 불러오지 못했어요."));
       }
     } finally {
       if (version === refreshVersion.current) setRefreshing(false);
@@ -130,7 +131,7 @@ export function MessageParticipant({ content: initialContent }: {
       setCode(invitation);
       setSubmission(result);
     } catch (error) {
-      setError(messageError(error, "초대 코드를 확인하지 못했어요. 다시 시도해 주세요."));
+      setError(getApiErrorMessage(error, "초대 코드를 확인하지 못했어요. 다시 시도해 주세요."));
       if (error instanceof ApiError && error.status === 400) await refreshContent();
     } finally {
       inFlight.current = false;
@@ -152,7 +153,7 @@ export function MessageParticipant({ content: initialContent }: {
       setPreview(false);
     } catch (error) {
       const uncertain = isUncertainWrite(error);
-      setError(messageError(error, uncertain ? "요청 결과를 확인하지 못했어요." : "메시지 요청을 처리하지 못했어요."));
+      setError(getApiErrorMessage(error, uncertain ? "요청 결과를 확인하지 못했어요." : "메시지 요청을 처리하지 못했어요."));
       // Validation failures leave the current draft and submission state intact.
       if (error instanceof ApiError && error.errorCode === "VALIDATION_FAILED") return;
       const refresh = refreshContent();
@@ -165,7 +166,7 @@ export function MessageParticipant({ content: initialContent }: {
         }
       } catch (recoveryError) {
         setSubmission(null);
-        setError(messageError(recoveryError, "제출 상태를 확인하려면 초대 코드를 다시 확인해 주세요."));
+        setError(getApiErrorMessage(recoveryError, "제출 상태를 확인하려면 초대 코드를 다시 확인해 주세요."));
       }
       await refresh;
     } finally {

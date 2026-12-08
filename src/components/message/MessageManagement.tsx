@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Card, CardHeader, CardContent, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { isUncertainWrite, manageMessageError, messagePhase, messagePhaseLabels } from "@/lib/messageDraw";
+import { isUncertainWrite, getManageApiErrorMessage } from "@/lib/apiError";
+import { messagePhase, messagePhaseLabels } from "@/lib/messageDraw";
 import { useMessagePeriod } from "@/hooks/useMessagePeriod";
 import { MessageCodes } from "./MessageCodes";
 import { DeleteMessage } from "./DeleteMessage";
@@ -88,7 +89,7 @@ export function MessageManagement({ content }: { content: ManageContentDetailRes
       setLoadError("");
     }).catch((error) => {
       if (mounted.current && readInFlight.current === request) {
-        setLoadError(manageMessageError(error, "받은 메시지를 불러오지 못했어요."));
+        setLoadError(getManageApiErrorMessage(error, "받은 메시지를 불러오지 못했어요."));
       }
     }).finally(() => {
       if (readInFlight.current === request) {
@@ -155,7 +156,7 @@ export function MessageManagement({ content }: { content: ManageContentDetailRes
     try {
       await run();
     } catch (error) {
-      const message = manageMessageError(error, fallback);
+      const message = getManageApiErrorMessage(error, fallback);
       const uncertain = kind === "draw" && isUncertainWrite(error);
       if (mounted.current && (kind !== "detail" || version === detailVersion.current)) {
         setActionError({

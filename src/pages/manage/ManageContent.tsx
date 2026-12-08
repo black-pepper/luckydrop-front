@@ -1,4 +1,4 @@
-import { manageMessageError } from "@/lib/messageDraw";
+import { getManageApiErrorMessage } from "@/lib/apiError";
 import { ManagementListItem, ManagementAction, ManagementStatus } from "@/components/manage/ManagementListItem";
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
@@ -1347,7 +1347,7 @@ function ManageContentByCode({ contentCode }: { contentCode: string }) {
     let ignore = false;
     getManageContentDetail(contentCode).then(
       (content) => { if (!ignore) setDetail(content); },
-      (error) => { if (!ignore) setError(manageMessageError(error, "콘텐츠를 불러오지 못했습니다.")); },
+      (error) => { if (!ignore) setError(getManageApiErrorMessage(error, "콘텐츠를 불러오지 못했습니다.")); },
     );
     return () => { ignore = true; };
   }, [contentCode]);

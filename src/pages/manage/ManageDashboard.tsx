@@ -1,4 +1,4 @@
-import { manageMessageError } from "@/lib/messageDraw";
+import { getManageApiErrorMessage } from "@/lib/apiError";
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import ManageLayout from "@/components/manage/ManageLayout";
@@ -24,7 +24,7 @@ const ManageDashboard: React.FC = () => {
         setContents(data);
         setError(null);
       })
-      .catch((error) => { if (!ignore) setError(manageMessageError(error, "목록을 불러오지 못했습니다.")); })
+      .catch((error) => { if (!ignore) setError(getManageApiErrorMessage(error, "목록을 불러오지 못했습니다.")); })
       .finally(() => { if (!ignore) setLoading(false); });
     return () => { ignore = true; };
   }, []);

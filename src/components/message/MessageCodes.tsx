@@ -7,7 +7,7 @@ import type { ManageInvitationCodeResponse } from "@/api/types";
 import {
   InvitationCodeFormCard, InvitationCodeList, type InvitationCodeFormState,
 } from "@/components/manage/InvitationCodeList";
-import { isUncertainWrite, manageMessageError } from "@/lib/messageDraw";
+import { isUncertainWrite, getManageApiErrorMessage } from "@/lib/apiError";
 import { generateCode } from "@/lib/utils";
 
 export function MessageCodes({ contentCode, active }: { contentCode: string; active: boolean }) {
@@ -36,7 +36,7 @@ export function MessageCodes({ contentCode, active }: { contentCode: string; act
       return list;
     } catch (error) {
       if (version !== readVersion.current) return;
-      setLoadError(manageMessageError(error, "추첨 코드를 불러오지 못했어요."));
+      setLoadError(getManageApiErrorMessage(error, "추첨 코드를 불러오지 못했어요."));
     } finally {
       if (version === readVersion.current) setLoading(false);
     }
@@ -76,7 +76,7 @@ export function MessageCodes({ contentCode, active }: { contentCode: string; act
       await action();
     } catch (error) {
       uncertain = write && isUncertainWrite(error);
-      const message = manageMessageError(error, fallback);
+      const message = getManageApiErrorMessage(error, fallback);
       setError(uncertain ? `${message} 갱신된 코드 목록에서 반영 여부를 확인해 주세요.` : message);
     } finally {
       if (write) {
