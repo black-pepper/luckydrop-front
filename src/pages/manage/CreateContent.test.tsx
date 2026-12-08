@@ -134,3 +134,81 @@ it("locks edits and re-submission while the request is pending and keeps values 
   expect(input("참여 질문 (필수)")).toHaveValue("오늘 어땠나요?");
   expect(input("시작일 (선택)")).toHaveValue(localDate);
 });
+
+it("checks an uncertain MESSAGEBOX write without resubmitting and finds candidates for the original draft", async () => {
+  const list = (data: unknown[]) => Response.json({ success: true, data });
+  const recent = {
+    code: "FOUND/CODE",
+    type: "MESSAGEBOX",
+    title: "테스트",
+    description: "오늘 어땠나요?",
+    startAt: isoDate,
+    endAt: null,
+    createdAt: new Date().toISOString(),
+  };
+  let resolveList: (response: Response) => void;
+  const pendingList = new Promise<Response>((resolve) => { resolveList = resolve; });
+  const fetch = vi.fn()
+    .mockRejectedValueOnce(new TypeError("Connection lost"))
+    .mockResolvedValueOnce(Response.json({ success: false }, { status: 503 }))
+    .mockReturnValueOnce(pendingList)
+    .mockResolvedValueOnce(list([
+      { ...recent, code: "OLDER", createdAt: new Date(Date.now() - 120_000).toISOString() },
+      { ...recent, code: "OTHER-TYPE", type: "DRAW" },
+      { ...recent, code: "OTHER-DATE", startAt: null },
+      recent,
+    ]));
+  vi.stubGlobal("fetch", fetch);
+  showCreateContent();
+  fireEvent.click(button("메시지 뽑기"));
+  fill("콘텐츠 이름 (필수)", "테스트");
+  fill("참여 질문 (필수)", "오늘 어땠나요?");
+  fill("시작일 (선택)", localDate);
+  submit();
+
+  expect(await screen.findByText(/목록을 갱신하지 못했어요/)).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent("생성 요청의 결과를 확인하지 못했어요.");
+  expect(screen.getByRole("link", { name: "내 콘텐츠 확인" })).toHaveAttribute("href", "/manage");
+  expect(input("콘텐츠 이름 (필수)")).toHaveValue("테스트");
+  expect(input("시작일 (선택)")).toHaveValue(localDate);
+  expect(button("뽑기")).toBeDisabled();
+  fireEvent.click(button("뽑기"));
+  expect(button("메시지 뽑기")).toHaveAttribute("aria-pressed", "true");
+  fill("콘텐츠 이름 (필수)", "편집한 이름");
+  fill("참여 질문 (필수)", "편집한 질문");
+  expect(button("생성하기")).toBeDisabled();
+  fireEvent.submit(button("생성하기").closest("form"));
+
+  const recheck = button("목록 다시 확인");
+  fireEvent.click(recheck);
+  expect(recheck).toBeDisabled();
+  fireEvent.click(recheck);
+  resolveList(list([]));
+  expect(await screen.findByText(/최근 생성된 동일한 이벤트를 찾지 못했어요/)).toBeVisible();
+  expect(button("생성하기")).toBeDisabled();
+  fireEvent.click(recheck);
+
+  const candidate = await screen.findByRole("link", { name: "테스트 (FOUND/CODE)" });
+  expect(candidate).toHaveAttribute("href", "/manage/FOUND%2FCODE");
+  expect(screen.queryByRole("link", { name: /OLDER|OTHER/ })).toBeNull();
+  expect(button("생성하기")).toBeDisabled();
+  expect(fetch.mock.calls.map(([url, options]) => [url, options.method ?? "GET"])).toEqual([
+    ["/api/manage/contents", "POST"],
+    ["/api/manage/contents", "GET"],
+    ["/api/manage/contents", "GET"],
+    ["/api/manage/contents", "GET"],
+  ]);
+  fireEvent.click(candidate);
+  expect(await screen.findByRole("heading", { name: "FOUND/CODE" })).toBeVisible();
+});
+
+it("leaves a failed DRAW request available for retry without a recovery lookup", async () => {
+  const fetch = vi.fn().mockRejectedValueOnce(new TypeError("Connection lost"));
+  vi.stubGlobal("fetch", fetch);
+  showCreateContent();
+  fill("콘텐츠 이름 (필수)", "테스트");
+  submit();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Connection lost");
+  expect(button("생성하기")).toBeEnabled();
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/manage/contents", expect.objectContaining({ method: "POST" }));
+});

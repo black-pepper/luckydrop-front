@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Gift, HelpCircle, MessageSquare } from "lucide-react";
-import { ApiError, createManageContent } from "@/api/client";
+import { ApiError, createManageContent, getManageContents } from "@/api/client";
+import type { ManageContentCreateRequest, ManageContentResponse } from "@/api/types";
 import ManageLayout from "@/components/manage/ManageLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,6 +19,8 @@ const typeOptions: { value: ContentType; label: string; icon: ReactNode; desc: s
   { value: "MESSAGEBOX", label: "메시지 뽑기", icon: <MessageSquare className="h-7 w-7" />, desc: "참여자가 보낸 메시지를 한 장씩 뽑아 읽어요" },
 ];
 
+type CreationAttempt = { payload: ManageContentCreateRequest; attemptedAt: number };
+
 const CreateContent = () => {
   const navigate = useNavigate();
   const [contentType, setContentType] = useState<Exclude<ContentType, "QUIZ">>("DRAW");
@@ -28,6 +31,10 @@ const CreateContent = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+  const [recovery, setRecovery] = useState<{
+    attempt: CreationAttempt;
+    candidates: ManageContentResponse[] | null;
+  }>();
   const pending = useRef(false);
   const mounted = useRef(false);
   const isMessage = contentType === "MESSAGEBOX";
@@ -45,9 +52,36 @@ const CreateContent = () => {
     });
   };
 
+  const checkCreation = async (attempt: CreationAttempt) => {
+    const { payload, attemptedAt } = attempt;
+    try {
+      const contents = await getManageContents();
+      const candidates = contents.filter((item) =>
+        item.type === payload.type && item.title === payload.title && item.description === payload.description &&
+        (item.startAt ? Date.parse(item.startAt) : null) === (payload.startAt ? Date.parse(payload.startAt) : null) &&
+        (item.endAt ? Date.parse(item.endAt) : null) === (payload.endAt ? Date.parse(payload.endAt) : null) &&
+        Date.parse(item.createdAt) >= attemptedAt - 60_000);
+      if (mounted.current) setRecovery({ attempt, candidates });
+    } catch {
+      if (mounted.current) setRecovery({ attempt, candidates: null });
+    }
+  };
+
+  const recheckCreation = async () => {
+    if (!recovery || pending.current) return;
+    pending.current = true;
+    setSubmitting(true);
+    try {
+      await checkCreation(recovery.attempt);
+    } finally {
+      pending.current = false;
+      if (mounted.current) setSubmitting(false);
+    }
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pending.current) return;
+    if (pending.current || recovery) return;
 
     const errors: Record<string, string> = {};
     if (!title.trim()) errors.title = "콘텐츠 이름을 입력해주세요.";
@@ -62,23 +96,29 @@ const CreateContent = () => {
 
     pending.current = true;
     setSubmitting(true);
+    let attempt: CreationAttempt | undefined;
     try {
-      const created = await createManageContent({
+      const payload: ManageContentCreateRequest = {
         type: contentType,
         title: title.trim(),
         description: description.trim(),
         startAt: startAt ? new Date(startAt).toISOString() : isMessage ? null : undefined,
         endAt: endAt ? new Date(endAt).toISOString() : isMessage ? null : undefined,
-      });
+      };
+      if (isMessage) attempt = { payload, attemptedAt: Date.now() };
+      const created = await createManageContent(payload);
       if (mounted.current) navigate(`/manage/${encodeURIComponent(created.code)}`);
     } catch (error) {
       if (!mounted.current) return;
       if (error instanceof ApiError && error.fieldErrors) setValidationErrors(error.fieldErrors);
-      setSubmitError(isMessage
-        ? getManageApiErrorMessage(error, isUncertainWrite(error)
-          ? "생성 요청의 결과를 확인하지 못했어요."
-          : "콘텐츠를 생성하지 못했어요.")
-        : getErrorMessage(error, "콘텐츠 생성에 실패했습니다"));
+      if (attempt && isUncertainWrite(error)) {
+        setSubmitError(getManageApiErrorMessage(error, "생성 요청의 결과를 확인하지 못했어요."));
+        await checkCreation(attempt);
+      } else {
+        setSubmitError(isMessage
+          ? getManageApiErrorMessage(error, "콘텐츠를 생성하지 못했어요.")
+          : getErrorMessage(error, "콘텐츠 생성에 실패했습니다"));
+      }
     } finally {
       pending.current = false;
       if (mounted.current) setSubmitting(false);
@@ -104,7 +144,7 @@ const CreateContent = () => {
                 <button
                   key={value}
                   type="button"
-                  disabled={value === "QUIZ"}
+                  disabled={value === "QUIZ" || Boolean(recovery)}
                   aria-pressed={contentType === value}
                   aria-labelledby={`create-type-${value}`}
                   aria-describedby={`create-type-help-${value}`}
@@ -192,9 +232,27 @@ const CreateContent = () => {
             : "보상과 초대 코드는 생성 후 관리 화면에서 설정할 수 있습니다."}
         </p>
         {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
+        {recovery && (
+          <div className="space-y-2 py-3 text-sm">
+            <p>{recovery.candidates === null
+              ? "목록을 갱신하지 못했어요. 내 콘텐츠에서 생성 여부를 확인해 주세요."
+              : recovery.candidates.length
+                ? "최근 생성된 동일한 내용의 이벤트가 있어요. 상세에서 확인해 주세요."
+                : "갱신된 목록에서 최근 생성된 동일한 이벤트를 찾지 못했어요. 내 콘텐츠에서 다시 확인해 주세요."}</p>
+            {recovery.candidates?.map((item) => (
+              <Link className="block underline" key={item.code} to={`/manage/${encodeURIComponent(item.code)}`}>
+                {item.title} ({item.code})
+              </Link>
+            ))}
+            <div className="flex items-center gap-3">
+              <Button type="button" variant="outline" size="sm" disabled={submitting} onClick={recheckCreation}>목록 다시 확인</Button>
+              <Link className="underline" to="/manage">내 콘텐츠 확인</Link>
+            </div>
+          </div>
+        )}
         <div className="mt-6 flex justify-between">
           <Button type="button" variant="ghost" disabled={submitting} onClick={() => navigate("/manage")}>취소</Button>
-          <Button type="submit" disabled={submitting}>{submitting ? "생성 중..." : "생성하기"}</Button>
+          <Button type="submit" disabled={submitting || Boolean(recovery)}>{submitting ? "생성 중..." : "생성하기"}</Button>
         </div>
       </form>
     </ManageLayout>
