@@ -1,3 +1,4 @@
+import { ParticipantIcon, StateText } from "./ParticipantPresentation";
 import { AlertCircle, Gift, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -25,16 +26,14 @@ const ContentStateCard = ({ type, message, onHome }: ContentStateCardProps) => {
 
   return (
     <div className="animate-bounce-in flex flex-col items-center gap-6 w-full max-w-sm mx-auto text-center">
-      <div className="animate-float">
-        <div className="w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center">
-          <Icon className={`w-10 h-10 text-primary ${isLoading ? "animate-spin" : ""}`} />
-        </div>
-      </div>
+      <ParticipantIcon>
+        <Icon className={`w-10 h-10 text-primary ${isLoading ? "animate-spin" : ""}`} />
+      </ParticipantIcon>
 
-      <div className="space-y-2">
+      <StateText>
         <h1 className="text-2xl font-extrabold text-foreground">{title}</h1>
         <p className="text-muted-foreground text-sm leading-relaxed">{description}</p>
-      </div>
+      </StateText>
 
       {!isLoading && (
         <Button type="button" onClick={onHome} className="w-full h-14 rounded-2xl font-bold text-base shadow-[var(--shadow-soft)]">

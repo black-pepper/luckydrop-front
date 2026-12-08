@@ -6,7 +6,7 @@ interface Props {
 }
 
 const ProtectedRoute: React.FC<Props> = ({ children }) => {
-  const { isLoading, isAuthenticated } = useRequireAuth();
+  const { userId, isLoading, isAuthenticated } = useRequireAuth();
 
   if (isLoading) {
     return (
@@ -18,7 +18,7 @@ const ProtectedRoute: React.FC<Props> = ({ children }) => {
 
   if (!isAuthenticated) return null;
 
-  return <>{children}</>;
+  return <React.Fragment key={userId}>{children}</React.Fragment>;
 };
 
 export default ProtectedRoute;

@@ -4,6 +4,8 @@ export interface ApiResponse<T> {
   data: T;
   message?: string;
   code?: string;
+  errorCode?: string;
+  fieldErrors?: Record<string, string>;
 }
 
 export interface DrawParticipantParams {
@@ -61,6 +63,27 @@ export interface DrawResultResponse {
   delivered: boolean;
 }
 
+export type MessageSubmissionStatus = "SCHEDULED" | "OPEN" | "CLOSED";
+
+export type MessageAccessResponse =
+  | { submitted: false; canRewrite: false; messageId: null }
+  | { submitted: true; canRewrite: boolean; messageId: number };
+
+export interface MessageSummary {
+  receivedCount: number;
+  unopenedCount: number;
+  submissionStatus: MessageSubmissionStatus;
+  endAt: string | null;
+  drawState: "NOT_STARTED" | "EMPTY" | "ALL_OPENED" | "AVAILABLE";
+}
+
+export interface ReceivedMessage {
+  messageId: number;
+  body: string;
+  drawn: boolean;
+  drawnAt: string | null;
+}
+
 // GET /api/draw/contents/{contentCode}
 export interface ParticipantContentDetailResponse {
   code: string;
@@ -68,8 +91,9 @@ export interface ParticipantContentDetailResponse {
   title: string;
   description: string;
   createdAt: string;
-  startAt?: string; // ISO date-time
-  endAt?: string;   // ISO date-time
+  startAt?: string | null; // ISO date-time
+  endAt?: string | null; // ISO date-time
+  submissionStatus?: MessageSubmissionStatus;
 }
 
 // Manage content types
@@ -79,8 +103,8 @@ export interface ManageContentResponse {
   title: string;
   description: string;
   createdAt: string;
-  startAt?: string; // ISO date-time
-  endAt?: string;   // ISO date-time
+  startAt?: string | null; // ISO date-time
+  endAt?: string | null; // ISO date-time
 }
 
 export interface ManageContentDetailResponse {
@@ -89,24 +113,24 @@ export interface ManageContentDetailResponse {
   title: string;
   description: string;
   createdAt: string;
-  startAt?: string; // ISO date-time
-  endAt?: string;   // ISO date-time
+  startAt?: string | null; // ISO date-time
+  endAt?: string | null; // ISO date-time
 }
 
 export interface ManageContentCreateRequest {
   type: string;
   title: string;
   description?: string;
-  startAt?: string; // ISO date-time
-  endAt?: string;   // ISO date-time
+  startAt?: string | null; // ISO date-time
+  endAt?: string | null; // ISO date-time
 }
 
 export interface ManageContentUpdateRequest {
   type: string;
   title: string;
   description?: string;
-  startAt?: string; // ISO date-time
-  endAt?: string;   // ISO date-time
+  startAt?: string | null; // ISO date-time
+  endAt?: string | null; // ISO date-time
 }
 
 export interface ManageContentDeleteResponse {
@@ -118,11 +142,6 @@ export interface ManageContentDeleteResponse {
 export interface UserInfo {
   name: string;
   createdAt?: string; // ISO date-time
-}
-
-// PUT /user
-export interface UserRequest {
-  name: string;
 }
 
 // Manage reward types
@@ -207,8 +226,8 @@ export interface ManageInvitationCodeResponse {
   usedDrawCount: number;
   remainingCount: number;
   active: boolean;
-  expiresAt?: string; // ISO date-time
-  lastUsedAt?: string; // ISO date-time
+  expiresAt?: string | null; // ISO date-time
+  lastUsedAt?: string | null; // ISO date-time
   createdAt: string; // ISO date-time
   updatedAt: string; // ISO date-time
 }
@@ -218,9 +237,9 @@ export interface InvitationCodeCreateRequest {
   contentCode: string;
   code: string;
   name?: string;
-  allowedDrawCount: number;
-  expiresAt?: string; // ISO date-time
-  active: boolean;
+  allowedDrawCount?: number; // Required for DRAW and QUIZ.
+  expiresAt?: string | null; // ISO date-time
+  active?: boolean;
 }
 
 // POST /api/manage/invitation-codes/batch
@@ -237,8 +256,8 @@ export interface InvitationCodeBatchCreateRequest {
 // PUT /api/manage/invitation-codes/{invitationCodeId}
 export interface InvitationCodeUpdateRequest {
   name?: string;
-  allowedDrawCount: number;
-  expiresAt?: string; // ISO date-time
+  allowedDrawCount?: number;
+  expiresAt?: string | null; // ISO date-time
   active: boolean;
 }
 
