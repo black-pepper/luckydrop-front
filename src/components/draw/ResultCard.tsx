@@ -1,4 +1,5 @@
-import { Sparkles, RotateCcw, Home, ClipboardList, RefreshCw } from "lucide-react";
+import { ResultIcon, ResultSurface } from "./ParticipantPresentation";
+import { RotateCcw, Home, ClipboardList, RefreshCw } from "lucide-react";
 
 interface ResultCardProps {
   rewardName: string;
@@ -49,12 +50,8 @@ const ResultCard = ({ rewardName, rewardImageUrl, drawNo, remainingDraws, cooldo
 
   return (
     <div className="animate-bounce-in flex flex-col items-center gap-5 w-full max-w-sm mx-auto">
-      <div className={`w-full rounded-2xl bg-gradient-to-br ${gradeBg[grade]} p-6 shadow-[var(--shadow-card)] text-center space-y-4`}>
-        <div className="flex justify-center">
-          <div className="animate-pop w-14 h-14 rounded-2xl bg-card/80 flex items-center justify-center">
-            <Sparkles className="w-7 h-7 text-primary" />
-          </div>
-        </div>
+      <ResultSurface gradient={gradeBg[grade]}>
+        <ResultIcon />
 
         <p className="text-sm font-bold text-muted-foreground">{gradeLabel[grade]}</p>
 
@@ -77,7 +74,7 @@ const ResultCard = ({ rewardName, rewardImageUrl, drawNo, remainingDraws, cooldo
             남은 기회 {remainingDraws}회
           </div>
         )}
-      </div>
+      </ResultSurface>
 
       {noDrawsLeft ? (
         <div className="w-full space-y-3 text-center">
