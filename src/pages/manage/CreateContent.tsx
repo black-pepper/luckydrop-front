@@ -136,7 +136,7 @@ const CreateContent = () => {
       </header>
 
       <form className="space-y-4" onSubmit={handleSubmit}>
-        <fieldset className="space-y-4" disabled={submitting}>
+        <fieldset className="space-y-4" disabled={submitting || Boolean(recovery)}>
           <Card>
             <CardHeader><CardTitle className="text-lg">콘텐츠 유형</CardTitle></CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-3">
@@ -144,7 +144,7 @@ const CreateContent = () => {
                 <button
                   key={value}
                   type="button"
-                  disabled={value === "QUIZ" || Boolean(recovery)}
+                  disabled={value === "QUIZ"}
                   aria-pressed={contentType === value}
                   aria-labelledby={`create-type-${value}`}
                   aria-describedby={`create-type-help-${value}`}

@@ -135,15 +135,16 @@ it("locks edits and re-submission while the request is pending and keeps values 
   expect(input("시작일 (선택)")).toHaveValue(localDate);
 });
 
-it("checks an uncertain MESSAGEBOX write without resubmitting and finds candidates for the original draft", async () => {
+it("locks the submitted values during MESSAGEBOX recovery and finds candidates without resubmitting", async () => {
   const list = (data: unknown[]) => Response.json({ success: true, data });
+  const localEndDate = "2027-01-03T08:00";
   const recent = {
     code: "FOUND/CODE",
     type: "MESSAGEBOX",
     title: "테스트",
     description: "오늘 어땠나요?",
     startAt: isoDate,
-    endAt: null,
+    endAt: new Date(localEndDate).toISOString(),
     createdAt: new Date().toISOString(),
   };
   let resolveList: (response: Response) => void;
@@ -164,18 +165,24 @@ it("checks an uncertain MESSAGEBOX write without resubmitting and finds candidat
   fill("콘텐츠 이름 (필수)", "테스트");
   fill("참여 질문 (필수)", "오늘 어땠나요?");
   fill("시작일 (선택)", localDate);
+  fill("종료일 (선택)", localEndDate);
   submit();
 
   expect(await screen.findByText(/목록을 갱신하지 못했어요/)).toBeVisible();
   expect(screen.getByRole("alert")).toHaveTextContent("생성 요청의 결과를 확인하지 못했어요.");
   expect(screen.getByRole("link", { name: "내 콘텐츠 확인" })).toHaveAttribute("href", "/manage");
-  expect(input("콘텐츠 이름 (필수)")).toHaveValue("테스트");
-  expect(input("시작일 (선택)")).toHaveValue(localDate);
-  expect(button("뽑기")).toBeDisabled();
-  fireEvent.click(button("뽑기"));
+  for (const name of ["뽑기", "퀴즈", "메시지 뽑기"]) expect(button(name)).toBeDisabled();
   expect(button("메시지 뽑기")).toHaveAttribute("aria-pressed", "true");
-  fill("콘텐츠 이름 (필수)", "편집한 이름");
-  fill("참여 질문 (필수)", "편집한 질문");
+  for (const [label, value] of [
+    ["콘텐츠 이름 (필수)", "테스트"],
+    ["참여 질문 (필수)", "오늘 어땠나요?"],
+    ["시작일 (선택)", localDate],
+    ["종료일 (선택)", localEndDate],
+  ]) {
+    expect(input(label)).toBeDisabled();
+    expect(input(label)).toHaveValue(value);
+  }
+  expect(button("취소")).toBeEnabled();
   expect(button("생성하기")).toBeDisabled();
   fireEvent.submit(button("생성하기").closest("form"));
 
@@ -192,6 +199,13 @@ it("checks an uncertain MESSAGEBOX write without resubmitting and finds candidat
   expect(candidate).toHaveAttribute("href", "/manage/FOUND%2FCODE");
   expect(screen.queryByRole("link", { name: /OLDER|OTHER/ })).toBeNull();
   expect(button("생성하기")).toBeDisabled();
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+    type: recent.type,
+    title: recent.title,
+    description: recent.description,
+    startAt: recent.startAt,
+    endAt: recent.endAt,
+  });
   expect(fetch.mock.calls.map(([url, options]) => [url, options.method ?? "GET"])).toEqual([
     ["/api/manage/contents", "POST"],
     ["/api/manage/contents", "GET"],
