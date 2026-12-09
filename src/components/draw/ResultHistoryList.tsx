@@ -1,9 +1,13 @@
+import type { ReactNode } from "react";
 import type { DrawResultResponse } from "@/api/types";
 import { ClipboardList, ArrowLeft } from "lucide-react";
 
 interface ResultHistoryListProps {
   results: DrawResultResponse[];
   loading: boolean;
+  error?: string | null;
+  rewards?: ReactNode;
+  historyOnly?: boolean;
   onBack: () => void;
   onReset: () => void;
 }
@@ -18,7 +22,7 @@ const formatDateTime = (iso: string): string => {
   }
 };
 
-const ResultHistoryList = ({ results, loading, onBack, onReset }: ResultHistoryListProps) => {
+const ResultHistoryList = ({ results, loading, error, rewards, historyOnly, onBack, onReset }: ResultHistoryListProps) => {
   return (
     <div className="animate-bounce-in flex flex-col items-center gap-5 w-full max-w-sm mx-auto">
       <div className="flex items-center gap-2">
@@ -31,11 +35,13 @@ const ResultHistoryList = ({ results, loading, onBack, onReset }: ResultHistoryL
           <div className="text-4xl animate-float">⏳</div>
           <p className="text-sm font-semibold text-muted-foreground">결과를 불러오는 중...</p>
         </div>
+      ) : error ? (
+        <p role="alert" className="text-sm text-destructive">{error}</p>
       ) : results.length === 0 ? (
         <div className="w-full rounded-3xl bg-card p-8 shadow-[var(--shadow-card)] text-center space-y-3">
           <div className="text-4xl">📭</div>
           <p className="text-sm font-semibold text-muted-foreground">아직 뽑기 결과가 없어요</p>
-          <p className="text-xs text-muted-foreground/70">뽑기를 진행하면 여기에 결과가 표시됩니다</p>
+          {!historyOnly && <p className="text-xs text-muted-foreground/70">뽑기를 진행하면 여기에 결과가 표시됩니다</p>}
         </div>
       ) : (
         <div className="w-full space-y-3">
@@ -67,6 +73,7 @@ const ResultHistoryList = ({ results, loading, onBack, onReset }: ResultHistoryL
         </div>
       )}
 
+      {rewards}
       <div className="w-full space-y-2">
         <button
           onClick={onBack}

@@ -3,6 +3,7 @@ import CodeInputCard from "@/components/draw/CodeInputCard";
 import UserInfoCard from "@/components/draw/UserInfoCard";
 import DrawBox from "@/components/draw/DrawBox";
 import ResultCard from "@/components/draw/ResultCard";
+import RewardListCard from "@/components/draw/RewardListCard";
 import ResultHistoryList from "@/components/draw/ResultHistoryList";
 import ContentStateCard from "@/components/draw/ContentStateCard";
 import { useIndex } from "@/hooks/useIndex";
@@ -22,11 +23,14 @@ const ContentDraw = ({ contentCode }: { contentCode: string }) => {
     userName,
     remaining,
     drawStatus,
+    canDraw,
     isExpired,
     content,
     drawResult,
     history,
     historyLoading,
+    historyError,
+    historyOnly,
     cooldownRemainingSeconds,
     handleRateLimitError,
     handleCodeSubmit,
@@ -38,8 +42,10 @@ const ContentDraw = ({ contentCode }: { contentCode: string }) => {
     handleHistoryBack,
   } = useIndex(contentCode);
 
-  if (contentLoadState === "ready" && content?.type === "MESSAGEBOX") {
-    return <MessageParticipant content={content} />;
+  if (contentLoadState === "ready" && content?.type !== "DRAW") {
+    return content?.type === "MESSAGE"
+      ? <MessageParticipant content={content} />
+      : <ContentStateCard type="error" onHome={() => navigate("/")} />;
   }
 
   return (
@@ -73,6 +79,7 @@ const ContentDraw = ({ contentCode }: { contentCode: string }) => {
               hasHistory={true}
               isExpired={isExpired}
               drawStatus={drawStatus}
+              canDraw={canDraw}
               cooldownRemainingSeconds={cooldownRemainingSeconds}
               onRateLimit={handleRateLimitError}
               onDraw={handleStartDraw}
@@ -100,6 +107,12 @@ const ContentDraw = ({ contentCode }: { contentCode: string }) => {
             <ResultHistoryList
               results={history}
               loading={historyLoading}
+              error={historyError}
+              historyOnly={historyOnly}
+              rewards={historyOnly && (
+                <RewardListCard contentCode={contentCode} invitationCode={invitationCode}
+                  cooldownRemainingSeconds={cooldownRemainingSeconds} onRateLimit={handleRateLimitError} />
+              )}
               onBack={handleHistoryBack}
               onReset={handleReset}
             />

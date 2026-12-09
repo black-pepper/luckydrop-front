@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
   createManageContent, createManageInvitationCode, deleteManageInvitationCode, getManageInvitationCode,
-  getManageInvitationCodesByContent, getParticipantContentDetail, updateManageInvitationCode,
+  getManageInvitationCodesByContent, getParticipantContentDetail, updateManageInvitationCode, verifyInvitation,
 } from "./client";
 import {
   deleteMessage, drawMessage, getMessageSummary, getReceivedMessage, getReceivedMessages,
-  resetMessageSubmission, submitMessage, verifyMessageInvitation,
+  resetMessageSubmission, submitMessage,
 } from "./messageDraw";
 
 vi.mock("@/lib/supabase", () => ({
@@ -15,28 +15,29 @@ afterEach(() => vi.unstubAllGlobals());
 
 it("reads public detail and sends the invitation only in the three public JSON POST bodies", async () => {
   const unused = { submitted: false, canRewrite: false, messageId: null };
+  const verified = { type: "MESSAGE", detail: unused } as const;
   const used = { submitted: true, canRewrite: true, messageId: 42 };
   const fetch = vi.fn()
-    .mockResolvedValueOnce(Response.json({ success: true, data: { type: "MESSAGEBOX", submissionStatus: "OPEN", endAt: null } }))
-    .mockResolvedValueOnce(Response.json({ success: true, data: unused }))
+    .mockResolvedValueOnce(Response.json({ success: true, data: { type: "MESSAGE", submissionStatus: "OPEN", endAt: null } }))
+    .mockResolvedValueOnce(Response.json({ success: true, data: verified }))
     .mockResolvedValueOnce(Response.json({ success: true, data: used }))
     .mockResolvedValueOnce(Response.json({ success: true, data: unused }));
   vi.stubGlobal("fetch", fetch);
 
   await expect(getParticipantContentDetail("A/B")).resolves.toMatchObject({ submissionStatus: "OPEN", endAt: null });
-  await expect(verifyMessageInvitation("A/B", "T-010_AB")).resolves.toEqual(unused);
+  await expect(verifyInvitation("A/B", "T-010_AB")).resolves.toEqual(verified);
   await expect(submitMessage("A/B", "T-010_AB", "한마디")).resolves.toEqual(used);
   await expect(resetMessageSubmission("A/B", "T-010_AB", 42)).resolves.toEqual(unused);
   const headers = new Headers({ "Content-Type": "application/json" });
   expect(fetch.mock.calls).toEqual([
-    ["/api/draw/contents/A%2FB", { cache: "no-store", headers }],
-    ["/api/draw/contents/A%2FB/messages/verify", {
-      method: "POST", body: '{"invitationCode":"T-010_AB"}', cache: "no-store", headers,
+    ["/api/contents/A%2FB", { cache: "no-store", signal: undefined, headers }],
+    ["/api/contents/A%2FB/verify", {
+      method: "POST", body: '{"invitationCode":"T-010_AB"}', cache: "no-store", signal: undefined, headers,
     }],
-    ["/api/draw/contents/A%2FB/messages", {
+    ["/api/contents/A%2FB/message", {
       method: "POST", body: '{"invitationCode":"T-010_AB","body":"한마디"}', cache: "no-store", headers,
     }],
-    ["/api/draw/contents/A%2FB/messages/reset", {
+    ["/api/contents/A%2FB/message/reset", {
       method: "POST", body: '{"invitationCode":"T-010_AB","messageId":42}', cache: "no-store", headers,
     }],
   ]);
@@ -61,7 +62,7 @@ it("uses authenticated summary, draw, list, detail and deletion routes", async (
   await expect(deleteMessage("A/B", 42)).resolves.toBeUndefined();
 
   const headers = { Authorization: "Bearer test-jwt", "Content-Type": "application/json" };
-  const base = "/api/manage/contents/A%2FB/messages";
+  const base = "/api/manage/contents/A%2FB/message";
   expect(fetch.mock.calls).toEqual([
     [base + "/summary", { method: "GET", cache: "no-store", headers }],
     [base + "/draw", { method: "POST", cache: "no-store", headers }],
@@ -72,7 +73,7 @@ it("uses authenticated summary, draw, list, detail and deletion routes", async (
 });
 
 it("uses the content code for creation and the returned numeric ID for invitation management", async () => {
-  const invitation = { id: 73, code: "T-010_AB", name: "", active: true, allowedDrawCount: 1 };
+  const invitation = { id: 73, code: "T-010_AB", name: "동료", active: true, allowedDrawCount: 1 };
   const fetch = vi.fn()
     .mockResolvedValueOnce(Response.json({ success: true, data: { code: "A/B" } }))
     .mockResolvedValueOnce(Response.json({ success: true, data: invitation }))
@@ -81,23 +82,23 @@ it("uses the content code for creation and the returned numeric ID for invitatio
     .mockResolvedValueOnce(Response.json({ success: true, data: { ...invitation, active: false } }))
     .mockResolvedValueOnce(Response.json({ success: true }));
   vi.stubGlobal("fetch", fetch);
-  const content = { type: "MESSAGEBOX", title: "송별회", description: "질문", startAt: null, endAt: null };
-  const code = { contentCode: "A/B", code: "t-010_ab", expiresAt: null };
+  const content = { type: "MESSAGE", title: "송별회", description: "질문", startAt: null, endAt: null } as const;
+  const code = { code: "T-010_AB", name: invitation.name, expiresAt: null };
   const update = { name: invitation.name, active: false };
 
   await expect(createManageContent(content)).resolves.toMatchObject({ code: "A/B" });
-  await expect(createManageInvitationCode(code)).resolves.toEqual(invitation);
+  await expect(createManageInvitationCode("A/B", code)).resolves.toEqual(invitation);
   await getManageInvitationCodesByContent("A/B");
-  await getManageInvitationCode(invitation.id);
-  await updateManageInvitationCode(invitation.id, update);
-  await expect(deleteManageInvitationCode(invitation.id)).resolves.toBeUndefined();
+  await getManageInvitationCode("A/B", invitation.id);
+  await updateManageInvitationCode("A/B", invitation.id, update);
+  await expect(deleteManageInvitationCode("A/B", invitation.id)).resolves.toBeUndefined();
 
-  const base = "/api/manage/invitation-codes";
+  const base = "/api/manage/contents/A%2FB/invitation-codes";
   const headers = { Authorization: "Bearer test-jwt", "Content-Type": "application/json" };
   expect(fetch.mock.calls).toEqual([
     ["/api/manage/contents", { method: "POST", body: JSON.stringify(content), headers }],
     [base, { method: "POST", body: JSON.stringify(code), headers }],
-    [base + "?contentCode=A%2FB", { cache: "no-store", headers }],
+    [base, { cache: "no-store", headers }],
     [base + "/73", { cache: "no-store", headers }],
     [base + "/73", { method: "PUT", body: JSON.stringify(update), headers }],
     [base + "/73", { method: "DELETE", headers }],

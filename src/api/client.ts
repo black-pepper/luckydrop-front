@@ -1,7 +1,7 @@
 import type {
   ApiResponse,
-  CodeVerifyResponse,
-  DrawRequest,
+  InvitationVerifyResponse,
+  InvitationAccessRequest,
   DrawResponse,
   DrawParticipantParams,
   RewardResponse,
@@ -14,7 +14,6 @@ import type {
   ManageContentDeleteResponse,
   UserInfo,
   ManageRewardResponse,
-  RewardCreateRequest,
   RewardUpdateRequest,
   RewardBatchCreateRequest,
   RewardBatchUpdateRequest,
@@ -115,38 +114,52 @@ export async function request<T>(
   return json.data;
 }
 
-function buildDrawQuery({ contentCode, invitationCode }: DrawParticipantParams) {
-  return new URLSearchParams({
-    contentCode,
-    invitationCode,
-  }).toString();
-}
+export const participantContentPath = (contentCode: string) =>
+  `/api/contents/${encodeURIComponent(contentCode)}`;
 
-// 코드 검증 (mock findUser → API)
-export async function verifyCode(params: DrawParticipantParams): Promise<CodeVerifyResponse> {
-  return request<CodeVerifyResponse>(
-    `/api/draw/verify?${buildDrawQuery(params)}`,
-    undefined,
-    { includeAuth: true }
-  );
-}
+export const manageContentPath = (contentCode: string) =>
+  `/api/manage/contents/${encodeURIComponent(contentCode)}`;
 
-// 뽑기 실행 (mock getRandomPrize → API)
-export async function executeDraw(payload: DrawRequest): Promise<DrawResponse> {
-  return request<DrawResponse>("/api/draw/execute", {
+export function verifyInvitation(
+  contentCode: string,
+  invitationCode: string,
+  options?: { includeAuth?: boolean; signal?: AbortSignal },
+): Promise<InvitationVerifyResponse> {
+  return request<InvitationVerifyResponse>(`${participantContentPath(contentCode)}/verify`, {
     method: "POST",
-    body: JSON.stringify(payload satisfies DrawRequest),
+    body: JSON.stringify({ invitationCode } satisfies InvitationAccessRequest),
+    cache: "no-store",
+    signal: options?.signal,
+  }, { includeAuth: options?.includeAuth });
+}
+
+export function executeDraw(
+  { contentCode, invitationCode }: DrawParticipantParams,
+  signal?: AbortSignal,
+): Promise<DrawResponse> {
+  return request<DrawResponse>(`${participantContentPath(contentCode)}/draw/execute`, {
+    method: "POST",
+    body: JSON.stringify({ invitationCode } satisfies InvitationAccessRequest),
+    cache: "no-store",
+    signal,
   }, { includeAuth: true });
 }
 
-// 보상 목록 조회 (mock rewards → API)
-export async function getRewards(params: DrawParticipantParams): Promise<RewardResponse[]> {
-  return request<RewardResponse[]>(`/api/draw/rewards?${buildDrawQuery(params)}`);
+function getDrawData<T>(
+  resource: "rewards" | "results",
+  { contentCode, invitationCode }: DrawParticipantParams,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams({ invitationCode });
+  return request<T>(`${participantContentPath(contentCode)}/draw/${resource}?${query}`, { cache: "no-store", signal });
 }
 
-// 결과 내역 조회 (mock history → API)
-export async function getResults(params: DrawParticipantParams): Promise<DrawResultResponse[]> {
-  return request<DrawResultResponse[]>(`/api/draw/results?${buildDrawQuery(params)}`);
+export function getRewards(params: DrawParticipantParams, signal?: AbortSignal) {
+  return getDrawData<RewardResponse[]>("rewards", params, signal);
+}
+
+export function getResults(params: DrawParticipantParams, signal?: AbortSignal) {
+  return getDrawData<DrawResultResponse[]>("results", params, signal);
 }
 
 export async function authRequest<T>(url: string, options?: RequestInit): Promise<T> {
@@ -183,11 +196,12 @@ export async function authRequest<T>(url: string, options?: RequestInit): Promis
 // ── Participant content detail ──────────────────────────────────────────────
 
 export async function getParticipantContentDetail(
-  contentCode: string
+  contentCode: string,
+  signal?: AbortSignal,
 ): Promise<ParticipantContentDetailResponse> {
   return request<ParticipantContentDetailResponse>(
-    `/api/draw/contents/${encodeURIComponent(contentCode)}`,
-    { cache: "no-store" },
+    participantContentPath(contentCode),
+    { cache: "no-store", signal },
   );
 }
 
@@ -210,7 +224,7 @@ export async function getManageContentDetail(
   contentCode: string
 ): Promise<ManageContentDetailResponse> {
   return authRequest<ManageContentDetailResponse>(
-    `/api/manage/contents/${encodeURIComponent(contentCode)}`,
+    manageContentPath(contentCode),
     { cache: "no-store" },
   );
 }
@@ -220,7 +234,7 @@ export async function updateManageContent(
   payload: ManageContentUpdateRequest
 ): Promise<ManageContentResponse> {
   return authRequest<ManageContentResponse>(
-    `/api/manage/contents/${encodeURIComponent(contentCode)}`,
+    manageContentPath(contentCode),
     {
       method: "PUT",
       body: JSON.stringify(payload),
@@ -232,7 +246,7 @@ export async function deleteManageContent(
   contentCode: string
 ): Promise<ManageContentDeleteResponse> {
   return authRequest<ManageContentDeleteResponse>(
-    `/api/manage/contents/${encodeURIComponent(contentCode)}`,
+    manageContentPath(contentCode),
     { method: "DELETE" }
   );
 }
@@ -276,44 +290,47 @@ export async function getMyParticipationHistories(
 
 export async function getManageRewardsByContent(contentCode: string): Promise<ManageRewardResponse[]> {
   return authRequest<ManageRewardResponse[]>(
-    `/api/manage/rewards?contentCode=${encodeURIComponent(contentCode)}`
+    `${manageContentPath(contentCode)}/draw/rewards`
   );
 }
 
-export async function createManageReward(payload: RewardCreateRequest): Promise<ManageRewardResponse> {
-  return authRequest<ManageRewardResponse>("/api/manage/rewards", {
+export async function createManageReward(contentCode: string, payload: RewardUpdateRequest): Promise<ManageRewardResponse> {
+  return authRequest<ManageRewardResponse>(`${manageContentPath(contentCode)}/draw/rewards`, {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
 export async function updateManageReward(
+  contentCode: string,
   rewardId: number,
   payload: RewardUpdateRequest
 ): Promise<ManageRewardResponse> {
-  return authRequest<ManageRewardResponse>(`/api/manage/rewards/${rewardId}`, {
+  return authRequest<ManageRewardResponse>(`${manageContentPath(contentCode)}/draw/rewards/${rewardId}`, {
     method: "PUT",
     body: JSON.stringify(payload),
   });
 }
 
-export async function deleteManageReward(rewardId: number): Promise<void> {
-  return authRequest<void>(`/api/manage/rewards/${rewardId}`, { method: "DELETE" });
+export async function deleteManageReward(contentCode: string, rewardId: number): Promise<void> {
+  return authRequest<void>(`${manageContentPath(contentCode)}/draw/rewards/${rewardId}`, { method: "DELETE" });
 }
 
 export async function createManageRewards(
+  contentCode: string,
   payload: RewardBatchCreateRequest
 ): Promise<ManageRewardResponse[]> {
-  return authRequest<ManageRewardResponse[]>("/api/manage/rewards/batch", {
+  return authRequest<ManageRewardResponse[]>(`${manageContentPath(contentCode)}/draw/rewards/batch`, {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
 export async function updateManageRewards(
+  contentCode: string,
   payload: RewardBatchUpdateRequest
 ): Promise<ManageRewardResponse[]> {
-  return authRequest<ManageRewardResponse[]>("/api/manage/rewards/batch", {
+  return authRequest<ManageRewardResponse[]>(`${manageContentPath(contentCode)}/draw/rewards/batch`, {
     method: "PUT",
     body: JSON.stringify(payload),
   });
@@ -321,7 +338,7 @@ export async function updateManageRewards(
 
 export async function deleteAllManageRewardsByContent(contentCode: string): Promise<void> {
   return authRequest<void>(
-    `/api/manage/rewards/batch?contentCode=${encodeURIComponent(contentCode)}`,
+    `${manageContentPath(contentCode)}/draw/rewards/batch`,
     { method: "DELETE" }
   );
 }
@@ -330,52 +347,54 @@ export async function deleteAllManageRewardsByContent(contentCode: string): Prom
 
 export async function getManageInvitationCodesByContent(contentCode: string): Promise<ManageInvitationCodeResponse[]> {
   return authRequest<ManageInvitationCodeResponse[]>(
-    `/api/manage/invitation-codes?contentCode=${encodeURIComponent(contentCode)}`,
+    `${manageContentPath(contentCode)}/invitation-codes`,
     { cache: "no-store" },
   );
 }
 
-export function getManageInvitationCode(invitationCodeId: number): Promise<ManageInvitationCodeResponse> {
-  return authRequest<ManageInvitationCodeResponse>(`/api/manage/invitation-codes/${invitationCodeId}`, { cache: "no-store" });
+export function getManageInvitationCode(contentCode: string, invitationCodeId: number): Promise<ManageInvitationCodeResponse> {
+  return authRequest<ManageInvitationCodeResponse>(`${manageContentPath(contentCode)}/invitation-codes/${invitationCodeId}`, { cache: "no-store" });
 }
 
-export async function createManageInvitationCode(payload: InvitationCodeCreateRequest): Promise<ManageInvitationCodeResponse> {
-  return authRequest<ManageInvitationCodeResponse>("/api/manage/invitation-codes", {
+export async function createManageInvitationCode(contentCode: string, payload: InvitationCodeCreateRequest): Promise<ManageInvitationCodeResponse> {
+  return authRequest<ManageInvitationCodeResponse>(`${manageContentPath(contentCode)}/invitation-codes`, {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
 export async function createManageInvitationCodesBatch(
+  contentCode: string,
   payload: InvitationCodeBatchCreateRequest
 ): Promise<ManageInvitationCodeResponse[]> {
-  return authRequest<ManageInvitationCodeResponse[]>("/api/manage/invitation-codes/batch", {
+  return authRequest<ManageInvitationCodeResponse[]>(`${manageContentPath(contentCode)}/invitation-codes/batch`, {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
 export async function updateManageInvitationCode(
+  contentCode: string,
   invitationCodeId: number,
   payload: InvitationCodeUpdateRequest
 ): Promise<ManageInvitationCodeResponse> {
-  return authRequest<ManageInvitationCodeResponse>(`/api/manage/invitation-codes/${invitationCodeId}`, {
+  return authRequest<ManageInvitationCodeResponse>(`${manageContentPath(contentCode)}/invitation-codes/${invitationCodeId}`, {
     method: "PUT",
     body: JSON.stringify(payload),
   });
 }
 
-export async function deleteManageInvitationCode(invitationCodeId: number): Promise<void> {
-  return authRequest<void>(`/api/manage/invitation-codes/${invitationCodeId}`, { method: "DELETE" });
+export async function deleteManageInvitationCode(contentCode: string, invitationCodeId: number): Promise<void> {
+  return authRequest<void>(`${manageContentPath(contentCode)}/invitation-codes/${invitationCodeId}`, { method: "DELETE" });
 }
 
 // ── Manage Draw Results API ─────────────────────────────────────────────────
 
 export async function getManageDrawResults(
+  contentCode: string,
   params: ManageDrawResultsParams
 ): Promise<PageResponse<ManageDrawResultResponse>> {
   const sp = new URLSearchParams();
-  sp.set("contentCode", params.contentCode);
   if (params.drawnAtFrom) sp.set("drawnAtFrom", params.drawnAtFrom);
   if (params.drawnAtTo) sp.set("drawnAtTo", params.drawnAtTo);
   if (params.delivered !== undefined) sp.set("delivered", String(params.delivered));
@@ -384,7 +403,7 @@ export async function getManageDrawResults(
   sp.set("page", String(params.page ?? 0));
   sp.set("size", String(params.size ?? 20));
   return authRequest<PageResponse<ManageDrawResultResponse>>(
-    `/api/manage/draw-results?${sp.toString()}`
+    `${manageContentPath(contentCode)}/draw/results?${sp}`
   );
 }
 
@@ -406,11 +425,12 @@ export async function createInquiry(payload: InquiryRequest): Promise<void> {
 }
 
 export async function updateDeliveryStatus(
+  contentCode: string,
   drawResultId: number,
   payload: DrawResultDeliveryUpdateRequest
 ): Promise<ManageDrawResultResponse> {
   return authRequest<ManageDrawResultResponse>(
-    `/api/manage/draw-results/${drawResultId}/delivery`,
+    `${manageContentPath(contentCode)}/draw/results/${drawResultId}/delivery`,
     {
       method: "PUT",
       body: JSON.stringify(payload),

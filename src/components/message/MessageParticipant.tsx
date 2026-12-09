@@ -4,8 +4,8 @@ import ContentStateCard from "@/components/draw/ContentStateCard";
 import { isUncertainWrite, getApiErrorMessage } from "@/lib/apiError";
 import { MESSAGE_MAX_LENGTH, messagePhase, messagePhaseLabels, validateMessage } from "@/lib/messageDraw";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, getParticipantContentDetail } from "@/api/client";
-import type { MessageAccessResponse, ParticipantContentDetailResponse } from "@/api/types";
+import { ApiError, getParticipantContentDetail, verifyInvitation } from "@/api/client";
+import type { MessageSubmissionResponse, ParticipantContentDetailResponse } from "@/api/types";
 import { useMessagePeriod } from "@/hooks/useMessagePeriod";
 import { Archive, Check, Clock, Mail, MailCheck, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,8 +25,13 @@ import {
 import {
   resetMessageSubmission,
   submitMessage,
-  verifyMessageInvitation,
 } from "@/api/messageDraw";
+
+async function verifyMessage(contentCode: string, invitationCode: string) {
+  const response = await verifyInvitation(contentCode, invitationCode);
+  if (response.type !== "MESSAGE") throw new Error("Unexpected invitation type");
+  return response.detail;
+}
 
 const stageDetails = {
   compose: {
@@ -50,7 +55,7 @@ const stageDetails = {
 
 
 export function MessageParticipant({ content: initialContent }: {
-  content: ParticipantContentDetailResponse;
+  content: Extract<ParticipantContentDetailResponse, { type: "MESSAGE" }>;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -64,7 +69,7 @@ export function MessageParticipant({ content: initialContent }: {
   const [refreshing, setRefreshing] = useState(false);
   const [preview, setPreview] = useState(false);
   const [draft, setDraft] = useState("");
-  const [submission, setSubmission] = useState<MessageAccessResponse | null>(null);
+  const [submission, setSubmission] = useState<MessageSubmissionResponse | null>(null);
   const inFlight = useRef(false);
   const refreshVersion = useRef(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -101,6 +106,7 @@ export function MessageParticipant({ content: initialContent }: {
     try {
       const next = await getParticipantContentDetail(contentCode);
       if (version !== refreshVersion.current) return;
+      if (next.type !== "MESSAGE") throw new Error("Unexpected content type");
       setContent(next);
       setContentError("");
     } catch (error) {
@@ -123,7 +129,7 @@ export function MessageParticipant({ content: initialContent }: {
     setBusy(true);
     setError("");
     try {
-      const result = await verifyMessageInvitation(contentCode, invitation);
+      const result = await verifyMessage(contentCode, invitation);
       if (invitation !== code) {
         setDraft("");
         setPreview(false);
@@ -141,6 +147,7 @@ export function MessageParticipant({ content: initialContent }: {
 
   async function save(messageId?: number) {
     if (inFlight.current || status !== "OPEN" || refreshing || contentError) return;
+    if (messageId === undefined ? !valid : !Number.isSafeInteger(messageId) || messageId <= 0) return;
     inFlight.current = true;
     setBusy(true);
     setError("");
@@ -158,7 +165,7 @@ export function MessageParticipant({ content: initialContent }: {
       if (error instanceof ApiError && error.errorCode === "VALIDATION_FAILED") return;
       const refresh = refreshContent();
       try {
-        const current = await verifyMessageInvitation(contentCode, code);
+        const current = await verifyMessage(contentCode, code);
         setSubmission(current);
         if (current.submitted || messageId !== undefined) {
           setDraft("");

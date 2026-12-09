@@ -2,10 +2,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ApiError, getParticipantContentDetail } from "@/api/client";
+import { ApiError, getParticipantContentDetail, verifyInvitation } from "@/api/client";
 import {
   deleteMessage, drawMessage, getMessageSummary, getReceivedMessages,
-  resetMessageSubmission, submitMessage, verifyMessageInvitation,
+  resetMessageSubmission, submitMessage,
 } from "@/api/messageDraw";
 import type { ParticipantContentDetailResponse, ReceivedMessage } from "@/api/types";
 import { MessageManagement } from "./MessageManagement";
@@ -14,6 +14,7 @@ import { MessageParticipant } from "./MessageParticipant";
 vi.mock("@/api/client", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/api/client")>(),
   getParticipantContentDetail: vi.fn(),
+  verifyInvitation: vi.fn(),
 }));
 vi.mock("@/api/messageDraw", () => ({
   deleteMessage: vi.fn(),
@@ -23,15 +24,15 @@ vi.mock("@/api/messageDraw", () => ({
   getReceivedMessages: vi.fn(),
   resetMessageSubmission: vi.fn(),
   submitMessage: vi.fn(),
-  verifyMessageInvitation: vi.fn(),
 }));
 
 const content = {
-  code: "CONTENT00001", type: "MESSAGEBOX", title: "우리의 우체통", description: "한마디",
+  code: "CONTENT00001", type: "MESSAGE", title: "우리의 우체통", description: "한마디",
   startAt: null, endAt: null, createdAt: "2026-11-30T04:00:00Z", submissionStatus: "OPEN",
-} satisfies ParticipantContentDetailResponse;
+} satisfies Extract<ParticipantContentDetailResponse, { type: "MESSAGE" }>;
 const unused = { submitted: false, canRewrite: false, messageId: null } as const;
 const submitted = { submitted: true, canRewrite: true, messageId: 42 } as const;
+const messageVerify = (detail: import("@/api/types").MessageSubmissionResponse) => ({ type: "MESSAGE" as const, detail });
 
 beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
@@ -43,7 +44,7 @@ function deferredFailure<T>() {
   const promise = new Promise<T>((_, rejectPromise) => { reject = rejectPromise; });
   return { promise, reject };
 }
-function showParticipant(initialContent: ParticipantContentDetailResponse = content) {
+function showParticipant(initialContent: Extract<ParticipantContentDetailResponse, { type: "MESSAGE" }> = content) {
   return render(
     <MemoryRouter initialEntries={["/draw/CONTENT00001#code=T-010_AB"]}>
       <MessageParticipant content={initialContent} />
@@ -62,11 +63,11 @@ function prepare(body: string) {
 }
 
 it("restores a submission from the API on reentry without showing an earlier draft", async () => {
-  vi.mocked(verifyMessageInvitation).mockResolvedValue(submitted);
+  vi.mocked(verifyInvitation).mockResolvedValue(messageVerify(submitted));
   const page = showParticipant();
   verify();
   expect(await screen.findByRole("heading", { name: "메시지를 보냈어요" })).toBeVisible();
-  expect(verifyMessageInvitation).toHaveBeenCalledWith(content.code, "T-010_AB");
+  expect(verifyInvitation).toHaveBeenCalledWith(content.code, "T-010_AB");
   page.unmount();
   showParticipant();
   verify();
@@ -76,7 +77,7 @@ it("restores a submission from the API on reentry without showing an earlier dra
 
 it("recovers a lost submit response through code verification with a single write", async () => {
   vi.mocked(getParticipantContentDetail).mockResolvedValue(content);
-  vi.mocked(verifyMessageInvitation).mockResolvedValueOnce(unused).mockResolvedValueOnce(submitted);
+  vi.mocked(verifyInvitation).mockResolvedValueOnce(messageVerify(unused)).mockResolvedValueOnce(messageVerify(submitted));
   vi.mocked(submitMessage).mockRejectedValueOnce(new TypeError("NetworkError"));
   showParticipant();
   verify();
@@ -88,15 +89,14 @@ it("recovers a lost submit response through code verification with a single writ
   fireEvent.click(send);
   expect(await screen.findByRole("heading", { name: "메시지를 보냈어요" })).toBeVisible();
   expect(submitMessage).toHaveBeenCalledExactlyOnceWith(content.code, "T-010_AB", body);
-  expect(verifyMessageInvitation).toHaveBeenCalledTimes(2);
+  expect(verifyInvitation).toHaveBeenCalledTimes(2);
 });
 
 it("uses the original numeric reset ID and recovers from a stale reset without sending another one", async () => {
   vi.mocked(getParticipantContentDetail).mockResolvedValue(content);
-  vi.mocked(verifyMessageInvitation)
-    .mockResolvedValueOnce(submitted)
-    .mockResolvedValueOnce({ ...submitted, messageId: 43 })
-    .mockResolvedValueOnce(unused);
+  vi.mocked(verifyInvitation)
+    .mockResolvedValueOnce(messageVerify(submitted))
+    .mockResolvedValueOnce(messageVerify({ ...submitted, messageId: 43 }));
   vi.mocked(resetMessageSubmission)
     .mockRejectedValueOnce(new ApiError(404, "삭제할 수 없어요", undefined, "MESSAGE_NOT_FOUND"))
     .mockResolvedValueOnce(unused);
@@ -114,7 +114,7 @@ it("uses the original numeric reset ID and recovers from a stale reset without s
 });
 
 it("checks a code during scheduled and closed periods and gates actions on server status", async () => {
-  vi.mocked(verifyMessageInvitation).mockResolvedValue(unused);
+  vi.mocked(verifyInvitation).mockResolvedValue(messageVerify(unused));
   const page = showParticipant({ ...content, submissionStatus: "SCHEDULED" });
   verify();
   expect(await screen.findByRole("heading", { name: "아직 접수 전이에요" })).toBeVisible();
@@ -126,7 +126,7 @@ it("checks a code during scheduled and closed periods and gates actions on serve
 });
 
 it("shows an invalid code error without offering to write", async () => {
-  vi.mocked(verifyMessageInvitation).mockRejectedValueOnce(new ApiError(404, "없는 코드예요", undefined, "CODE_NOT_FOUND"));
+  vi.mocked(verifyInvitation).mockRejectedValueOnce(new ApiError(404, "없는 코드예요", undefined, "CODE_NOT_FOUND"));
   showParticipant();
   verify();
   expect(await screen.findByText("없는 코드예요")).toBeVisible();
@@ -134,7 +134,7 @@ it("shows an invalid code error without offering to write", async () => {
 });
 
 it("keeps the typed draft and shows field errors when a submit fails validation", async () => {
-  vi.mocked(verifyMessageInvitation).mockResolvedValue(unused);
+  vi.mocked(verifyInvitation).mockResolvedValue(messageVerify(unused));
   vi.mocked(submitMessage).mockRejectedValue(new ApiError(400, "입력을 확인해 주세요", undefined, "VALIDATION_FAILED", {
     body: "본문에 사용하지 못하는 문자가 있어요.",
   }));
@@ -146,11 +146,11 @@ it("keeps the typed draft and shows field errors when a submit fails validation"
   expect(await screen.findByRole("alert")).toHaveTextContent("본문에 사용하지 못하는 문자가 있어요.");
   fireEvent.click(button("다시 작성"));
   expect(screen.getByRole("textbox", { name: "메시지 본문" })).toHaveValue("보낼 본문");
-  expect(verifyMessageInvitation).toHaveBeenCalledTimes(1);
+  expect(verifyInvitation).toHaveBeenCalledTimes(1);
 });
 
 it("reloads the period and current submission after a stale open screen rejects a submit", async () => {
-  vi.mocked(verifyMessageInvitation).mockResolvedValue(unused);
+  vi.mocked(verifyInvitation).mockResolvedValue(messageVerify(unused));
   vi.mocked(submitMessage).mockRejectedValue(new ApiError(400, "접수 마감", undefined, "CONTENT_EXPIRED"));
   vi.mocked(getParticipantContentDetail).mockResolvedValue({ ...content, submissionStatus: "CLOSED" });
   showParticipant();
@@ -160,7 +160,7 @@ it("reloads the period and current submission after a stale open screen rejects 
   fireEvent.click(button("메시지 보내기"));
   expect(await screen.findByRole("heading", { name: "메시지 접수가 마감됐어요" })).toBeVisible();
   expect(submitMessage).toHaveBeenCalledTimes(1);
-  expect(verifyMessageInvitation).toHaveBeenCalledTimes(2);
+  expect(verifyInvitation).toHaveBeenCalledTimes(2);
 });
 
 it("shows history from the refreshed list after a lost draw response without another write", async () => {
@@ -174,7 +174,7 @@ it("shows history from the refreshed list after a lost draw response without ano
     { ...message, drawn: true, drawnAt: "2026-11-30T05:00:00Z" },
   ]);
   vi.mocked(drawMessage).mockRejectedValueOnce(new TypeError("NetworkError"));
-  render(<MemoryRouter><TooltipProvider><MessageManagement content={content} /></TooltipProvider></MemoryRouter>);
+  render(<MemoryRouter><TooltipProvider><MessageManagement content={content} onUpdated={vi.fn()} /></TooltipProvider></MemoryRouter>);
   tab("메시지 뽑기");
   const draw = await screen.findByRole("button", { name: "메시지 한 장 뽑기" });
   expect(draw).toBeEnabled();
@@ -209,7 +209,7 @@ it("coalesces tab refreshes and retains sorted history through a failed revalida
   vi.mocked(getReceivedMessages).mockResolvedValueOnce(messages)
     .mockReturnValueOnce(response.promise)
     .mockResolvedValue([...messages].reverse());
-  render(<MemoryRouter><TooltipProvider><MessageManagement content={content} /></TooltipProvider></MemoryRouter>);
+  render(<MemoryRouter><TooltipProvider><MessageManagement content={content} onUpdated={vi.fn()} /></TooltipProvider></MemoryRouter>);
   tab("메시지 뽑기");
   await screen.findByText("총 6통");
   const expectHistory = () => {
@@ -248,7 +248,7 @@ it("keeps an ambiguous draw locked until the list has been refreshed successfull
     .mockRejectedValueOnce(new TypeError("NetworkError"))
     .mockResolvedValue([message]);
   vi.mocked(drawMessage).mockReturnValueOnce(pending.promise);
-  render(<MemoryRouter><TooltipProvider><MessageManagement content={content} /></TooltipProvider></MemoryRouter>);
+  render(<MemoryRouter><TooltipProvider><MessageManagement content={content} onUpdated={vi.fn()} /></TooltipProvider></MemoryRouter>);
   tab("메시지 뽑기");
   await waitFor(() => expect(button("메시지 한 장 뽑기")).toBeEnabled());
   fireEvent.click(button("메시지 한 장 뽑기"));
@@ -274,7 +274,7 @@ it("grants deletion only to an unopened message and reloads both resources", asy
     .mockResolvedValueOnce([{ messageId: 43, body: "삭제할 본문", drawn: false, drawnAt: null }, drawn])
     .mockResolvedValue([drawn]);
   vi.mocked(deleteMessage).mockResolvedValue(undefined);
-  render(<MemoryRouter><TooltipProvider><MessageManagement content={content} /></TooltipProvider></MemoryRouter>);
+  render(<MemoryRouter><TooltipProvider><MessageManagement content={content} onUpdated={vi.fn()} /></TooltipProvider></MemoryRouter>);
   tab("받은 메시지");
   await screen.findByText("삭제할 본문");
   fireEvent.click(button("메시지 삭제"));
@@ -286,7 +286,7 @@ it("grants deletion only to an unopened message and reloads both resources", asy
 });
 
 it("keeps participant guidance and preview actions in their cards without repeating event details", async () => {
-  vi.mocked(verifyMessageInvitation).mockResolvedValue(unused);
+  vi.mocked(verifyInvitation).mockResolvedValue(messageVerify(unused));
   showParticipant();
   expect(screen.getByText(content.title)).toBeVisible();
   expect(screen.getByText(content.description)).toBeVisible();

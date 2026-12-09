@@ -9,6 +9,7 @@ interface UserInfoCardProps {
   userName: string;
   remainingDraws: number;
   hasHistory: boolean;
+  canDraw?: boolean;
   isExpired?: boolean;
   drawStatus: DrawStatus | null;
   cooldownRemainingSeconds?: number;
@@ -24,6 +25,7 @@ const UserInfoCard = ({
   userName,
   remainingDraws,
   hasHistory,
+  canDraw = true,
   isExpired = false,
   drawStatus,
   cooldownRemainingSeconds = 0,
@@ -89,7 +91,7 @@ const UserInfoCard = ({
     }
 
     return (
-      <PrimaryAction onClick={onDraw}>
+      <PrimaryAction onClick={onDraw} disabled={!canDraw}>
         🎰 뽑기 시작!
       </PrimaryAction>
     );

@@ -1,17 +1,17 @@
 import { getErrorMessage } from "@/lib/utils";
 import { useState, useCallback, useEffect, useRef } from "react";
-import { verifyCode, executeDraw, getResults, getParticipantContentDetail, isRateLimitError, ApiError, RATE_LIMIT_MESSAGE } from "@/api/client";
+import { verifyInvitation, executeDraw, getResults, getParticipantContentDetail, isRateLimitError, ApiError, RATE_LIMIT_MESSAGE } from "@/api/client";
 import type { DrawParticipantParams, DrawResponse, DrawResultResponse, DrawStatus, ParticipantContentDetailResponse } from "@/api/types";
 import { toast } from "@/hooks/use-toast";
 
 type AppState = "code" | "user" | "drawing" | "result" | "history";
 type ContentLoadState = "loading" | "ready" | "notFound" | "error";
-type HistoryReturnState = "user" | "result";
+type HistoryReturnState = "code" | "user" | "result";
 const RATE_LIMIT_COOLDOWN_MS = 30_000;
 
 function checkExpired(endAt: string | null): boolean {
   const now = new Date();
-  return endAt ? now > new Date(endAt) : false;
+  return endAt ? now >= new Date(endAt) : false;
 }
 
 export function useIndex(contentCode: string) {
@@ -36,6 +36,9 @@ export function useIndex(contentCode: string) {
   const [history, setHistory] = useState<DrawResultResponse[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyReturnState, setHistoryReturnState] = useState<HistoryReturnState>("user");
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const historyRequest = useRef<AbortController | null>(null);
+  const verifyingRef = useRef(false);
   const executingDrawRef = useRef(false);
 
   const startRateLimitCooldown = useCallback((retryAfterSeconds?: number) => {
@@ -91,7 +94,8 @@ export function useIndex(contentCode: string) {
       setIsExpired(false);
     });
 
-    getParticipantContentDetail(contentCode)
+    const controller = new AbortController();
+    getParticipantContentDetail(contentCode, controller.signal)
       .then((data) => {
         if (cancelled) return;
         setContent(data);
@@ -118,6 +122,7 @@ export function useIndex(contentCode: string) {
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [contentCode, handleRateLimitError]);
 
@@ -129,16 +134,46 @@ export function useIndex(contentCode: string) {
     [contentCode, invitationCode],
   );
 
+  useEffect(() => () => historyRequest.current?.abort(), []);
+
+  const loadHistory = useCallback(async (params: DrawParticipantParams, returnState: HistoryReturnState) => {
+    historyRequest.current?.abort();
+    const controller = new AbortController();
+    historyRequest.current = controller;
+    setHistoryReturnState(returnState);
+    setHistoryLoading(true);
+    setHistoryError(null);
+    setHistory([]);
+    setState("history");
+    try {
+      const results = await getResults(params, controller.signal);
+      if (!controller.signal.aborted) setHistory(results);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const rateLimited = handleRateLimitError(error);
+      setHistoryError(rateLimited ? RATE_LIMIT_MESSAGE : getErrorMessage(error, "결과를 불러오지 못했습니다."));
+    } finally {
+      if (!controller.signal.aborted) setHistoryLoading(false);
+    }
+  }, [handleRateLimitError]);
+
   async function handleCodeSubmit(inputCode: string) {
-    if (isCoolingDown) return;
+    if (isCoolingDown || verifyingRef.current) return;
     setError(null);
     if (!contentCode) {
       setError("콘텐츠 정보가 없습니다. 올바른 참여 링크로 접속해 주세요.");
       return;
     }
+    verifyingRef.current = true;
     setLoading(true);
+    const params = getDrawParams(inputCode);
     try {
-      const data = await verifyCode(getDrawParams(inputCode));
+      const response = await verifyInvitation(contentCode, inputCode, { includeAuth: true });
+      if (response.type !== "DRAW") {
+        setError("추첨 코드 정보를 확인하지 못했습니다.");
+        return;
+      }
+      const data = response.detail;
       setInvitationCode(inputCode);
       setUserName(data.name ?? "사용자");
       setRemaining(data.remainingCount ?? 0);
@@ -146,10 +181,18 @@ export function useIndex(contentCode: string) {
       setDrawStatus(data.drawStatus);
       setState("user");
     } catch (error) {
-      if (!handleRateLimitError(error)) {
-        setError(getErrorMessage(error, "사용할 수 없는 코드예요. 코드를 다시 확인해 주세요 🙏"));
+      if (error instanceof ApiError && error.status === 400 &&
+          (error.errorCode === "CODE_EXPIRED" || error.errorCode === "CODE_INACTIVE")) {
+        setCanDraw(false);
+        setRemaining(0);
+        setInvitationCode(inputCode);
+        await loadHistory(params, "code");
+      } else if (!handleRateLimitError(error)) {
+        const fieldError = error instanceof ApiError ? error.fieldErrors?.invitationCode : undefined;
+        setError(fieldError || getErrorMessage(error, "사용할 수 없는 코드예요. 코드를 다시 확인해 주세요 🙏"));
       }
     } finally {
+      verifyingRef.current = false;
       setLoading(false);
     }
   }
@@ -160,7 +203,7 @@ export function useIndex(contentCode: string) {
   };
 
   const handleDrawComplete = useCallback(async () => {
-    if (isCoolingDown || executingDrawRef.current) return;
+    if (isCoolingDown || !canDraw || remaining <= 0 || state !== "drawing" || executingDrawRef.current) return;
     executingDrawRef.current = true;
     try {
       const result = await executeDraw(getDrawParams());
@@ -175,14 +218,12 @@ export function useIndex(contentCode: string) {
     } finally {
       executingDrawRef.current = false;
     }
-  }, [getDrawParams, handleRateLimitError, isCoolingDown]);
+  }, [canDraw, getDrawParams, handleRateLimitError, isCoolingDown, remaining, state]);
 
-  const handleDrawAgain = () => {
-    if (isCoolingDown) return;
-    setState("drawing");
-  };
+  const handleDrawAgain = handleStartDraw;
 
   const handleReset = () => {
+    historyRequest.current?.abort();
     setState("code");
     setInvitationCode("");
     setUserName("");
@@ -197,24 +238,14 @@ export function useIndex(contentCode: string) {
     setHistoryReturnState("user");
   };
 
-  const handleViewHistory = useCallback(async () => {
-    if (isCoolingDown) return;
-    setHistoryReturnState(state === "result" && drawResult ? "result" : "user");
-    setHistoryLoading(true);
-    setState("history");
-    try {
-      const data = await getResults(getDrawParams());
-      setHistory(data ?? []);
-    } catch (error) {
-      handleRateLimitError(error);
-      setHistory([]);
-    } finally {
-      setHistoryLoading(false);
-    }
-  }, [drawResult, getDrawParams, handleRateLimitError, isCoolingDown, state]);
+  const handleViewHistory = () => {
+    if (!isCoolingDown) void loadHistory(getDrawParams(), state === "result" ? "result" : "user");
+  };
 
   const handleHistoryBack = () => {
-    setState(historyReturnState === "result" && drawResult ? "result" : "user");
+    historyRequest.current?.abort();
+    if (historyReturnState === "code") handleReset();
+    else setState(historyReturnState);
   };
 
   return {
@@ -227,11 +258,14 @@ export function useIndex(contentCode: string) {
     userName,
     remaining,
     drawStatus,
+    canDraw,
     content,
     isExpired,
     drawResult,
     history,
     historyLoading,
+    historyError,
+    historyOnly: historyReturnState === "code",
     cooldownRemainingSeconds,
     isCoolingDown,
     handleRateLimitError,
