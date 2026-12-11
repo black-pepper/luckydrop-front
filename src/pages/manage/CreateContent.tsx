@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Gift, HelpCircle, MessageSquare } from "lucide-react";
+import { ArrowLeft, Gift, MessageSquare } from "lucide-react";
 import { ApiError, createManageContent, getManageContents } from "@/api/client";
 import type { ManageContentCreateRequest, ManageContentResponse } from "@/api/types";
 import ManageLayout from "@/components/manage/ManageLayout";
@@ -9,21 +9,21 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { getManageApiErrorMessage, isUncertainWrite } from "@/lib/apiError";
+import { getManageApiErrorMessage, getManageFormErrorMessage, isUncertainWrite } from "@/lib/apiError";
 import type { ContentType } from "@/lib/contentTypeConstants";
+import { dateTimeInputValue, isInvalidPeriod } from "@/lib/dateTimeInput";
 import { getErrorMessage } from "@/lib/utils";
 
 const typeOptions: { value: ContentType; label: string; icon: ReactNode; desc: string }[] = [
   { value: "DRAW", label: "뽑기", icon: <Gift className="h-7 w-7" />, desc: "보상을 설정하고 참여자가 뽑기" },
-  { value: "QUIZ", label: "퀴즈", icon: <HelpCircle className="h-7 w-7" />, desc: "준비 중인 기능입니다" },
-  { value: "MESSAGEBOX", label: "메시지 뽑기", icon: <MessageSquare className="h-7 w-7" />, desc: "참여자가 보낸 메시지를 한 장씩 뽑아 읽어요" },
+  { value: "MESSAGE", label: "메시지 뽑기", icon: <MessageSquare className="h-7 w-7" />, desc: "참여자가 보낸 메시지를 한 장씩 뽑아 읽어요" },
 ];
 
 type CreationAttempt = { payload: ManageContentCreateRequest; attemptedAt: number };
 
 const CreateContent = () => {
   const navigate = useNavigate();
-  const [contentType, setContentType] = useState<Exclude<ContentType, "QUIZ">>("DRAW");
+  const [contentType, setContentType] = useState<ContentType>("DRAW");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [startAt, setStartAt] = useState("");
@@ -37,7 +37,7 @@ const CreateContent = () => {
   }>();
   const pending = useRef(false);
   const mounted = useRef(false);
-  const isMessage = contentType === "MESSAGEBOX";
+  const isMessage = contentType === "MESSAGE";
 
   useEffect(() => {
     mounted.current = true;
@@ -57,7 +57,7 @@ const CreateContent = () => {
     try {
       const contents = await getManageContents();
       const candidates = contents.filter((item) =>
-        item.type === payload.type && item.title === payload.title && item.description === payload.description &&
+        item.type === payload.type && item.title === payload.title && (item.description ?? null) === (payload.description ?? null) &&
         (item.startAt ? Date.parse(item.startAt) : null) === (payload.startAt ? Date.parse(payload.startAt) : null) &&
         (item.endAt ? Date.parse(item.endAt) : null) === (payload.endAt ? Date.parse(payload.endAt) : null) &&
         Date.parse(item.createdAt) >= attemptedAt - 60_000);
@@ -85,8 +85,9 @@ const CreateContent = () => {
 
     const errors: Record<string, string> = {};
     if (!title.trim()) errors.title = "콘텐츠 이름을 입력해주세요.";
-    if (isMessage && !description.trim()) errors.description = "참여 질문을 입력해주세요.";
-    if (startAt && endAt && Date.parse(startAt) >= Date.parse(endAt)) {
+    const start = dateTimeInputValue(startAt);
+    const end = dateTimeInputValue(endAt);
+    if (isInvalidPeriod(start, end)) {
       errors.endAt = "시작일보다 늦은 종료일을 입력해주세요.";
     }
 
@@ -101,9 +102,9 @@ const CreateContent = () => {
       const payload: ManageContentCreateRequest = {
         type: contentType,
         title: title.trim(),
-        description: description.trim(),
-        startAt: startAt ? new Date(startAt).toISOString() : isMessage ? null : undefined,
-        endAt: endAt ? new Date(endAt).toISOString() : isMessage ? null : undefined,
+        description: description.trim() || null,
+        startAt: start,
+        endAt: end,
       };
       if (isMessage) attempt = { payload, attemptedAt: Date.now() };
       const created = await createManageContent(payload);
@@ -115,9 +116,10 @@ const CreateContent = () => {
         setSubmitError(getManageApiErrorMessage(error, "생성 요청의 결과를 확인하지 못했어요."));
         await checkCreation(attempt);
       } else {
-        setSubmitError(isMessage
-          ? getManageApiErrorMessage(error, "콘텐츠를 생성하지 못했어요.")
-          : getErrorMessage(error, "콘텐츠 생성에 실패했습니다"));
+        const fallback = isMessage ? "콘텐츠를 생성하지 못했어요." : "콘텐츠 생성에 실패했습니다";
+        setSubmitError(error instanceof ApiError
+          ? getManageFormErrorMessage(error, fallback, ["type", "title", "description", "startAt", "endAt"])
+          : isMessage ? fallback : getErrorMessage(error, fallback));
       }
     } finally {
       pending.current = false;
@@ -139,20 +141,18 @@ const CreateContent = () => {
         <fieldset className="space-y-4" disabled={submitting || Boolean(recovery)}>
           <Card>
             <CardHeader><CardTitle className="text-lg">콘텐츠 유형</CardTitle></CardHeader>
-            <CardContent className="grid gap-3 sm:grid-cols-3">
+            <CardContent className="grid gap-3 sm:grid-cols-2">
               {typeOptions.map(({ value, label, icon, desc }) => (
                 <button
                   key={value}
                   type="button"
-                  disabled={value === "QUIZ"}
                   aria-pressed={contentType === value}
                   aria-labelledby={`create-type-${value}`}
                   aria-describedby={`create-type-help-${value}`}
                   className={`rounded-lg border bg-card shadow-sm transition-shadow enabled:cursor-pointer enabled:hover:shadow-md disabled:opacity-50 ${contentType === value ? "ring-2 ring-primary" : ""}`}
                   onClick={() => {
-                    if (value === "QUIZ") return;
                     setContentType(value);
-                    clearFieldErrors("description");
+                    clearFieldErrors("description", "type");
                     setSubmitError(null);
                   }}
                 >
@@ -165,6 +165,7 @@ const CreateContent = () => {
                   </span>
                 </button>
               ))}
+              {validationErrors.type && <p role="alert" className="text-sm text-destructive sm:col-span-2">{validationErrors.type}</p>}
             </CardContent>
           </Card>
 
@@ -185,10 +186,9 @@ const CreateContent = () => {
                 {validationErrors.title && <p role="alert" className="text-sm text-destructive">{validationErrors.title}</p>}
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="create-description">{isMessage ? "참여 질문 (필수)" : "설명 (선택)"}</Label>
+                <Label htmlFor="create-description">{isMessage ? "참여 질문 (선택)" : "설명 (선택)"}</Label>
                 <Textarea
                   id="create-description"
-                  aria-required={isMessage}
                   aria-invalid={Boolean(validationErrors.description)}
                   aria-describedby={isMessage ? "create-question-help" : undefined}
                   value={description}

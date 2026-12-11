@@ -33,12 +33,12 @@ const fill = (name: string, value: string) => fireEvent.change(input(name), { ta
 const submit = () => fireEvent.click(button("생성하기"));
 const created = () => Response.json({ success: true, data: { code: "NEW/CODE" } });
 
-it("keeps the shared form values when the type changes and requires a message question", () => {
+it("keeps the shared form values when the type changes and lets the host omit the message question", () => {
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   showCreateContent();
   expect(button("뽑기")).toHaveAttribute("aria-pressed", "true");
-  expect(button("퀴즈")).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "퀴즈" })).toBeNull();
 
   submit();
   expect(screen.getByRole("alert")).toHaveTextContent("콘텐츠 이름을 입력해주세요.");
@@ -48,11 +48,9 @@ it("keeps the shared form values when the type changes and requires a message qu
   fill("종료일 (선택)", "2027-01-02T08:00");
   fireEvent.click(button("메시지 뽑기"));
   expect(input("콘텐츠 이름 (필수)")).toHaveValue("테스트");
-  expect(input("참여 질문 (필수)")).toHaveValue("  ");
+  expect(input("참여 질문 (선택)")).toHaveValue("  ");
   expect(input("시작일 (선택)")).toHaveValue("2027-01-01T08:00");
   expect(input("종료일 (선택)")).toHaveValue("2027-01-02T08:00");
-  submit();
-  expect(screen.getByRole("alert")).toHaveTextContent("참여 질문을 입력해주세요.");
   expect(fetch).not.toHaveBeenCalled();
   fireEvent.click(button("뽑기"));
   expect(screen.queryByRole("alert")).toBeNull();
@@ -74,21 +72,20 @@ const localDate = "2027-01-02T08:00";
 const isoDate = new Date(localDate).toISOString();
 
 it.each([
-  ["DRAW", "", "", {}],
-  ["DRAW", localDate, "", { startAt: isoDate }],
-  ["DRAW", "", localDate, { endAt: isoDate }],
-  ["MESSAGEBOX", "", "", { startAt: null, endAt: null }],
-  ["MESSAGEBOX", localDate, "", { startAt: isoDate, endAt: null }],
-  ["MESSAGEBOX", "", localDate, { startAt: null, endAt: isoDate }],
+  ["DRAW", "", "", { startAt: null, endAt: null }],
+  ["DRAW", localDate, "", { startAt: isoDate, endAt: null }],
+  ["DRAW", "", localDate, { startAt: null, endAt: isoDate }],
+  ["MESSAGE", "", "", { startAt: null, endAt: null }],
+  ["MESSAGE", localDate, "", { startAt: isoDate, endAt: null }],
+  ["MESSAGE", "", localDate, { startAt: null, endAt: isoDate }],
 ] as const)("%s with start %s and end %s posts once and opens the returned content code", async (type, start, end, dates) => {
   const fetch = vi.fn().mockResolvedValue(created());
   vi.stubGlobal("fetch", fetch);
   showCreateContent();
 
-  const isMessage = type === "MESSAGEBOX";
+  const isMessage = type === "MESSAGE";
   if (isMessage) fireEvent.click(button("메시지 뽑기"));
   fill("콘텐츠 이름 (필수)", "  테스트  ");
-  if (isMessage) fill("참여 질문 (필수)", "  오늘 어땠나요?  ");
   fill("시작일 (선택)", start);
   fill("종료일 (선택)", end);
   submit();
@@ -97,7 +94,7 @@ it.each([
   expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/manage/contents", expect.objectContaining({
     method: "POST",
     headers: expect.objectContaining({ Authorization: "Bearer fixture-session" }),
-    body: JSON.stringify({ type, title: "테스트", description: isMessage ? "오늘 어땠나요?" : "", ...dates }),
+    body: JSON.stringify({ type, title: "테스트", description: null, ...dates }),
   }));
 });
 
@@ -109,7 +106,7 @@ it("locks edits and re-submission while the request is pending and keeps values 
   showCreateContent();
   fireEvent.click(button("메시지 뽑기"));
   fill("콘텐츠 이름 (필수)", "테스트");
-  fill("참여 질문 (필수)", "오늘 어땠나요?");
+  fill("참여 질문 (선택)", "오늘 어땠나요?");
   fill("시작일 (선택)", localDate);
   submit();
 
@@ -117,7 +114,7 @@ it("locks edits and re-submission while the request is pending and keeps values 
   expect(pending).toBeDisabled();
   expect(button("뽑기")).toBeDisabled();
   expect(input("콘텐츠 이름 (필수)")).toBeDisabled();
-  expect(input("참여 질문 (필수)")).toBeDisabled();
+  expect(input("참여 질문 (선택)")).toBeDisabled();
   expect(input("시작일 (선택)")).toBeDisabled();
   expect(input("종료일 (선택)")).toBeDisabled();
   fireEvent.submit(pending.closest("form"));
@@ -131,16 +128,16 @@ it("locks edits and re-submission while the request is pending and keeps values 
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(screen.getAllByRole("alert")).toHaveLength(2);
   expect(input("콘텐츠 이름 (필수)")).toHaveValue("테스트");
-  expect(input("참여 질문 (필수)")).toHaveValue("오늘 어땠나요?");
+  expect(input("참여 질문 (선택)")).toHaveValue("오늘 어땠나요?");
   expect(input("시작일 (선택)")).toHaveValue(localDate);
 });
 
-it("locks the submitted values during MESSAGEBOX recovery and finds candidates without resubmitting", async () => {
+it("locks the submitted values during MESSAGE recovery and finds candidates without resubmitting", async () => {
   const list = (data: unknown[]) => Response.json({ success: true, data });
   const localEndDate = "2027-01-03T08:00";
   const recent = {
     code: "FOUND/CODE",
-    type: "MESSAGEBOX",
+    type: "MESSAGE",
     title: "테스트",
     description: "오늘 어땠나요?",
     startAt: isoDate,
@@ -163,7 +160,7 @@ it("locks the submitted values during MESSAGEBOX recovery and finds candidates w
   showCreateContent();
   fireEvent.click(button("메시지 뽑기"));
   fill("콘텐츠 이름 (필수)", "테스트");
-  fill("참여 질문 (필수)", "오늘 어땠나요?");
+  fill("참여 질문 (선택)", "오늘 어땠나요?");
   fill("시작일 (선택)", localDate);
   fill("종료일 (선택)", localEndDate);
   submit();
@@ -171,11 +168,11 @@ it("locks the submitted values during MESSAGEBOX recovery and finds candidates w
   expect(await screen.findByText(/목록을 갱신하지 못했어요/)).toBeVisible();
   expect(screen.getByRole("alert")).toHaveTextContent("생성 요청의 결과를 확인하지 못했어요.");
   expect(screen.getByRole("link", { name: "내 콘텐츠 확인" })).toHaveAttribute("href", "/manage");
-  for (const name of ["뽑기", "퀴즈", "메시지 뽑기"]) expect(button(name)).toBeDisabled();
+  for (const name of ["뽑기", "메시지 뽑기"]) expect(button(name)).toBeDisabled();
   expect(button("메시지 뽑기")).toHaveAttribute("aria-pressed", "true");
   for (const [label, value] of [
     ["콘텐츠 이름 (필수)", "테스트"],
-    ["참여 질문 (필수)", "오늘 어땠나요?"],
+    ["참여 질문 (선택)", "오늘 어땠나요?"],
     ["시작일 (선택)", localDate],
     ["종료일 (선택)", localEndDate],
   ]) {

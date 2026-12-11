@@ -6,7 +6,7 @@ import type { ManageContentDetailResponse, MessageSummary, ReceivedMessage } fro
 import { ApiError } from "@/api/client";
 import { ManagementListItem, ManagementStatus } from "@/components/manage/ManagementListItem";
 import { ContentDetailHeader } from "@/components/manage/ContentDetailHeader";
-import { ContentInfoField } from "@/components/manage/ContentInfoField";
+import { ContentInfoCard } from "@/components/manage/ContentInfoCard";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Card, CardHeader, CardContent, CardTitle } from "@/components/ui/card";
@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { isUncertainWrite, getManageApiErrorMessage } from "@/lib/apiError";
 import { messagePhase, messagePhaseLabels } from "@/lib/messageDraw";
 import { useMessagePeriod } from "@/hooks/useMessagePeriod";
-import { MessageCodes } from "./MessageCodes";
+import { InvitationCodes } from "@/components/manage/InvitationCodes";
 import { DeleteMessage } from "./DeleteMessage";
 
 const listStatusClass = "text-center text-muted-foreground py-6 text-sm";
@@ -52,7 +52,10 @@ const drawLabels: Record<MessageSummary["drawState"], string> = {
 
 type MessageAction = "draw" | "delete" | "detail";
 
-export function MessageManagement({ content }: { content: ManageContentDetailResponse }) {
+export function MessageManagement({ content, onUpdated }: {
+  content: ManageContentDetailResponse;
+  onUpdated: (content: ManageContentDetailResponse) => void;
+}) {
   const contentCode = content.code;
   const [tab, setTab] = useState("info");
   const [codesVisited, setCodesVisited] = useState(false);
@@ -208,7 +211,7 @@ export function MessageManagement({ content }: { content: ManageContentDetailRes
     <section>
       <ContentDetailHeader
         title={content.title}
-        type="MESSAGEBOX"
+        type={content.type}
         code={contentCode}
         shareLink={shareLink}
         copied={copied}
@@ -230,20 +233,7 @@ export function MessageManagement({ content }: { content: ManageContentDetailRes
           <TabsTrigger value="codes">코드</TabsTrigger>
         </TabsList>
         <TabsContent value="info">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">기본정보</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <ContentInfoField label="콘텐츠 이름" value={content.title} />
-              <ContentInfoField label="설명" value={content.description} />
-              <div className="grid grid-cols-2 gap-3">
-                <ContentInfoField label="시작일" value={formatDate(content.startAt)} />
-                <ContentInfoField label="종료일" value={formatDate(content.endAt)} />
-              </div>
-              <ContentInfoField label="생성일" value={formatDate(content.createdAt)} muted />
-            </CardContent>
-          </Card>
+          <ContentInfoCard content={content} onUpdated={onUpdated} />
         </TabsContent>
         <TabsContent value="draw" className="space-y-4">
           <Card>
@@ -379,7 +369,7 @@ export function MessageManagement({ content }: { content: ManageContentDetailRes
           </Dialog>
         </TabsContent>
         <TabsContent value="codes" forceMount className="data-[state=inactive]:hidden">
-          {codesVisited && <MessageCodes contentCode={contentCode} active={tab === "codes"} />}
+          {codesVisited && <InvitationCodes contentCode={contentCode} type="MESSAGE" active={tab === "codes"} />}
         </TabsContent>
       </Tabs>
     </section>

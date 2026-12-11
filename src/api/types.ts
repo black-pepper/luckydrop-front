@@ -1,3 +1,5 @@
+import type { ContentType } from "@/lib/contentTypeConstants";
+
 // API response wrapper
 export interface ApiResponse<T> {
   success: boolean;
@@ -13,7 +15,6 @@ export interface DrawParticipantParams {
   invitationCode: string;
 }
 
-// GET /api/draw/verify?contentCode=&invitationCode=
 export type DrawStatus =
   | "DRAWABLE"
   | "NO_REMAINING"
@@ -28,8 +29,13 @@ export interface CodeVerifyResponse {
   drawStatus: DrawStatus;
 }
 
-// POST /api/draw/execute
-export type DrawRequest = DrawParticipantParams;
+export interface InvitationAccessRequest {
+  invitationCode: string;
+}
+
+export type InvitationVerifyResponse =
+  | { type: "DRAW"; detail: CodeVerifyResponse }
+  | { type: "MESSAGE"; detail: MessageSubmissionResponse };
 
 export interface DrawResponse {
   drawResultId: number;
@@ -40,7 +46,6 @@ export interface DrawResponse {
   drawnAt: string; // ISO date-time
 }
 
-// GET /api/draw/rewards?contentCode=&invitationCode=
 export interface RewardResponse {
   id: number;
   name: string;
@@ -53,7 +58,6 @@ export interface RewardResponse {
   imageUrl?: string;
 }
 
-// GET /api/draw/results?contentCode=&invitationCode=
 export interface DrawResultResponse {
   drawResultId: number;
   rewardName: string;
@@ -65,8 +69,8 @@ export interface DrawResultResponse {
 
 export type MessageSubmissionStatus = "SCHEDULED" | "OPEN" | "CLOSED";
 
-export type MessageAccessResponse =
-  | { submitted: false; canRewrite: false; messageId: null }
+export type MessageSubmissionResponse =
+  | { submitted: false; canRewrite: false; messageId?: null }
   | { submitted: true; canRewrite: boolean; messageId: number };
 
 export interface MessageSummary {
@@ -84,53 +88,32 @@ export interface ReceivedMessage {
   drawnAt: string | null;
 }
 
-// GET /api/draw/contents/{contentCode}
-export interface ParticipantContentDetailResponse {
+interface ContentDetail {
   code: string;
-  type: string;
   title: string;
-  description: string;
+  description?: string | null;
   createdAt: string;
-  startAt?: string | null; // ISO date-time
-  endAt?: string | null; // ISO date-time
-  submissionStatus?: MessageSubmissionStatus;
+  startAt?: string | null;
+  endAt?: string | null;
 }
 
-// Manage content types
-export interface ManageContentResponse {
-  code: string;
-  type: string;
-  title: string;
-  description: string;
-  createdAt: string;
-  startAt?: string | null; // ISO date-time
-  endAt?: string | null; // ISO date-time
-}
+export type ParticipantContentDetailResponse = ContentDetail & (
+  | { type: "DRAW"; submissionStatus?: never }
+  | { type: "MESSAGE"; submissionStatus: MessageSubmissionStatus }
+);
 
-export interface ManageContentDetailResponse {
-  code: string;
-  type: string;
-  title: string;
-  description: string;
-  createdAt: string;
-  startAt?: string | null; // ISO date-time
-  endAt?: string | null; // ISO date-time
-}
-
-export interface ManageContentCreateRequest {
-  type: string;
-  title: string;
-  description?: string;
-  startAt?: string | null; // ISO date-time
-  endAt?: string | null; // ISO date-time
-}
+export type ManageContentResponse = ContentDetail & { type: ContentType };
+export type ManageContentDetailResponse = ManageContentResponse;
 
 export interface ManageContentUpdateRequest {
-  type: string;
   title: string;
-  description?: string;
-  startAt?: string | null; // ISO date-time
-  endAt?: string | null; // ISO date-time
+  description?: string | null;
+  startAt?: string | null;
+  endAt?: string | null;
+}
+
+export interface ManageContentCreateRequest extends ManageContentUpdateRequest {
+  type: ContentType;
 }
 
 export interface ManageContentDeleteResponse {
@@ -145,8 +128,6 @@ export interface UserInfo {
 }
 
 // Manage reward types
-// GET /api/manage/rewards?contentCode={contentCode}
-// GET /api/manage/rewards/{rewardId}
 export interface ManageRewardResponse {
   id: number;
   contentCode: string;
@@ -164,21 +145,6 @@ export interface ManageRewardResponse {
   updatedAt: string; // ISO date-time
 }
 
-// POST /api/manage/rewards
-// weight 또는 poolCount 중 하나만 포함해야 합니다. poolCount 사용 시 stock 불가.
-export interface RewardCreateRequest {
-  contentCode: string;
-  name: string;
-  description?: string;
-  weight?: number;
-  poolCount?: number;
-  stock?: number;
-  imageUrl?: string;
-  allowDuplicateReward?: boolean;
-  active: boolean;
-}
-
-// PUT /api/manage/rewards/{rewardId}
 // weight 또는 poolCount 중 하나만 포함해야 합니다. poolCount 사용 시 stock 불가.
 export interface RewardUpdateRequest {
   name: string;
@@ -191,13 +157,10 @@ export interface RewardUpdateRequest {
   active: boolean;
 }
 
-// POST /api/manage/rewards/batch
 export interface RewardBatchCreateRequest {
-  contentCode: string;
   rewards: RewardUpdateRequest[];
 }
 
-// PUT /api/manage/rewards/batch
 export interface RewardBatchUpdateItem {
   rewardId: number;
   name: string;
@@ -215,13 +178,11 @@ export interface RewardBatchUpdateRequest {
 }
 
 // Manage invitation code (추첨 코드) types
-// GET /api/manage/invitation-codes?contentCode={contentCode}
-// GET /api/manage/invitation-codes/{invitationCodeId}
 export interface ManageInvitationCodeResponse {
   id: number;
   contentCode: string;
   code: string;
-  name?: string;
+  name?: string | null;
   allowedDrawCount: number;
   usedDrawCount: number;
   remainingCount: number;
@@ -232,32 +193,21 @@ export interface ManageInvitationCodeResponse {
   updatedAt: string; // ISO date-time
 }
 
-// POST /api/manage/invitation-codes
 export interface InvitationCodeCreateRequest {
-  contentCode: string;
   code: string;
-  name?: string;
-  allowedDrawCount?: number; // Required for DRAW and QUIZ.
-  expiresAt?: string | null; // ISO date-time
-  active?: boolean;
-}
-
-// POST /api/manage/invitation-codes/batch
-export interface InvitationCodeBatchCreateRequest {
-  contentCode: string;
-  invitationCodes: Array<{
-    code: string;
-    name?: string;
-    allowedDrawCount: number;
-    expiresAt?: string | null; // ISO date-time
-  }>;
-}
-
-// PUT /api/manage/invitation-codes/{invitationCodeId}
-export interface InvitationCodeUpdateRequest {
-  name?: string;
+  name: string;
   allowedDrawCount?: number;
-  expiresAt?: string | null; // ISO date-time
+  expiresAt?: string | null;
+}
+
+export interface InvitationCodeBatchCreateRequest {
+  invitationCodes: InvitationCodeCreateRequest[];
+}
+
+export interface InvitationCodeUpdateRequest {
+  name: string;
+  allowedDrawCount?: number;
+  expiresAt?: string | null;
   active: boolean;
 }
 
@@ -292,9 +242,7 @@ export interface ParticipationHistorySearchParams {
   size?: number;
 }
 
-// GET /api/manage/draw-results 쿼리 파라미터
 export interface ManageDrawResultsParams {
-  contentCode: string;
   drawnAtFrom?: string; // ISO date-time
   drawnAtTo?: string; // ISO date-time
   delivered?: boolean;
@@ -304,7 +252,6 @@ export interface ManageDrawResultsParams {
   size?: number; // default 20
 }
 
-// GET /api/manage/draw-results
 export interface ManageDrawResultResponse {
   drawResultId: number;
   invitationCode: string;
@@ -315,7 +262,6 @@ export interface ManageDrawResultResponse {
   delivered: boolean;
 }
 
-// PUT /api/manage/draw-results/{drawResultId}/delivery
 export interface DrawResultDeliveryUpdateRequest {
   delivered: boolean;
 }
