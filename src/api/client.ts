@@ -164,6 +164,7 @@ export function getResults(params: DrawParticipantParams, signal?: AbortSignal) 
 
 export async function authRequest<T>(url: string, options?: RequestInit): Promise<T> {
   const { data } = await supabase.auth.getSession();
+  options?.signal?.throwIfAborted();
   const token = data.session?.access_token;
 
   const res = await fetch(`${API_BASE_URL}${url}`, {
@@ -177,7 +178,7 @@ export async function authRequest<T>(url: string, options?: RequestInit): Promis
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     if (res.status === 401 && (body?.errorCode ?? body?.code) === "TOKEN_EXPIRED" &&
-        token && (await supabase.auth.getSession()).data.session?.access_token === token) {
+        token && (await supabase.auth.getSession()).data.session?.access_token === token && !options?.signal?.aborted) {
       // 토큰 만료 시에만 signOut. SIGNED_OUT 이벤트 → ProtectedRoute가 /manage/login으로 리다이렉트.
       await supabase.auth.signOut();
     }
@@ -345,15 +346,15 @@ export async function deleteAllManageRewardsByContent(contentCode: string): Prom
 
 // ── Manage Invitation Code API (추첨 코드) ─────────────────────────────────
 
-export async function getManageInvitationCodesByContent(contentCode: string): Promise<ManageInvitationCodeResponse[]> {
+export async function getManageInvitationCodesByContent(contentCode: string, signal?: AbortSignal): Promise<ManageInvitationCodeResponse[]> {
   return authRequest<ManageInvitationCodeResponse[]>(
     `${manageContentPath(contentCode)}/invitation-codes`,
-    { cache: "no-store" },
+    { cache: "no-store", signal },
   );
 }
 
-export function getManageInvitationCode(contentCode: string, invitationCodeId: number): Promise<ManageInvitationCodeResponse> {
-  return authRequest<ManageInvitationCodeResponse>(`${manageContentPath(contentCode)}/invitation-codes/${invitationCodeId}`, { cache: "no-store" });
+export function getManageInvitationCode(contentCode: string, invitationCodeId: number, signal?: AbortSignal): Promise<ManageInvitationCodeResponse> {
+  return authRequest<ManageInvitationCodeResponse>(`${manageContentPath(contentCode)}/invitation-codes/${invitationCodeId}`, { cache: "no-store", signal });
 }
 
 export async function createManageInvitationCode(contentCode: string, payload: InvitationCodeCreateRequest): Promise<ManageInvitationCodeResponse> {

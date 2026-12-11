@@ -118,7 +118,7 @@ const CreateContent = () => {
       } else {
         const fallback = isMessage ? "콘텐츠를 생성하지 못했어요." : "콘텐츠 생성에 실패했습니다";
         setSubmitError(error instanceof ApiError
-          ? getManageFormErrorMessage(error, fallback, (field) => ["type", "title", "description", "startAt", "endAt"].includes(field))
+          ? getManageFormErrorMessage(error, fallback, ["type", "title", "description", "startAt", "endAt"])
           : isMessage ? fallback : getErrorMessage(error, fallback));
       }
     } finally {

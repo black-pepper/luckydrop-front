@@ -19,14 +19,15 @@ export function isUncertainWrite(error: unknown) {
   return !(error instanceof ApiError) || error.status >= 500 || isRateLimitError(error);
 }
 
-export function getManageFormErrorMessage(error: unknown, fallback: string, showsField: (field: string) => boolean) {
-  if (!(error instanceof ApiError) || error.status !== 400 || !error.fieldErrors) return getManageApiErrorMessage(error, fallback);
+export function getManageFormErrorMessage(error: unknown, fallback: string, visibleFields: readonly string[]) {
+  if (!(error instanceof ApiError) || error.status !== 400 || !error.fieldErrors) {
+    return getManageApiErrorMessage(error, fallback);
+  }
 
   const fields = Object.entries(error.fieldErrors);
-  const inline = fields.filter(([field]) => showsField(field)).map(([, message]) => message);
-  if (!inline.length) return getManageApiErrorMessage(error, fallback);
-
-  const general = fields.filter(([field]) => !showsField(field)).map(([, message]) => message);
-  if (general.length) return general.join(" ");
-  return inline.includes(error.message) ? "" : error.message;
+  const messages = fields
+    .filter(([field]) => !visibleFields.includes(field))
+    .map(([, message]) => message);
+  if (messages.length) return [...new Set(messages)].join(" ");
+  return fields.some(([, message]) => message === error.message) ? "" : error.message;
 }

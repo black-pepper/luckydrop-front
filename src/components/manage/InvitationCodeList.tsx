@@ -117,6 +117,7 @@ interface ListProps<T extends CodeRow> {
   inviteCodesError?: string | null;
   showStaleRows?: boolean;
   actionError?: string;
+  actionSuccess?: string;
   onRetry?: () => void;
   retrying?: boolean;
   addForm?: ReactNode;
@@ -136,6 +137,7 @@ export function InvitationCodeList<T extends CodeRow>({
   inviteCodesError,
   showStaleRows,
   actionError,
+  actionSuccess,
   onRetry,
   retrying,
   addForm,
@@ -180,6 +182,7 @@ export function InvitationCodeList<T extends CodeRow>({
             <Button variant="outline" size="sm" disabled={retrying} onClick={onRetry}>다시 불러오기</Button>
           </div>
         )}
+        {actionSuccess && <p role="status" className="text-sm">{actionSuccess}</p>}
         {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
         {!inviteCodesLoading && (!inviteCodesError || showStaleRows) && (
           <div className="overflow-x-auto">

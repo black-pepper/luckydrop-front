@@ -64,7 +64,7 @@ export function ContentInfoCard({ content, onUpdated }: {
       setForm(null);
     } catch (error) {
       if (error instanceof ApiError && error.fieldErrors) setFields(error.fieldErrors);
-      setError(getManageFormErrorMessage(error, "저장에 실패했습니다", (field) => field in form));
+      setError(getManageFormErrorMessage(error, "저장에 실패했습니다", Object.keys(form)));
     } finally {
       pending.current = false;
       setAction(null);

@@ -497,7 +497,7 @@ const RewardManagement = ({ content, onUpdated }: {
       setAddForm(emptyForm());
     } catch (error) {
       if (error instanceof ApiError && error.fieldErrors) setAddFields(error.fieldErrors);
-      setAddError(getManageFormErrorMessage(error, "보상 추가에 실패했습니다", (field) => field in addForm));
+      setAddError(getManageFormErrorMessage(error, "보상 추가에 실패했습니다", Object.keys(addForm)));
     } finally {
       setAdding(false);
     }
@@ -533,7 +533,7 @@ const RewardManagement = ({ content, onUpdated }: {
       setEditingRewardId(null);
     } catch (error) {
       if (error instanceof ApiError && error.fieldErrors) setEditFields(error.fieldErrors);
-      setEditRewardError(getManageFormErrorMessage(error, "수정에 실패했습니다", (field) => field in editRewardForm));
+      setEditRewardError(getManageFormErrorMessage(error, "수정에 실패했습니다", Object.keys(editRewardForm)));
     } finally {
       setEditingReward(false);
     }
