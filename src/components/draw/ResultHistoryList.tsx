@@ -32,7 +32,7 @@ const ResultHistoryList = ({ results, loading, error, rewards, historyOnly, onBa
 
       {loading ? (
         <div className="w-full rounded-3xl bg-card p-8 shadow-[var(--shadow-card)] text-center space-y-3">
-          <div className="text-4xl">⏳</div>
+          <div className="text-4xl animate-float">⏳</div>
           <p className="text-sm font-semibold text-muted-foreground">결과를 불러오는 중...</p>
         </div>
       ) : error ? (

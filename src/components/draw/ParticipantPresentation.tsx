@@ -19,7 +19,7 @@ export function ResultSurface({ children, gradient = "from-mint/30 to-sky/30" }:
 
 export function ParticipantIcon({ children }: { children: ReactNode }) {
   return (
-    <div className="w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center">
+    <div className="animate-float w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center">
       {children}
     </div>
   );
