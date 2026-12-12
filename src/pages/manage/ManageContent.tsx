@@ -776,7 +776,7 @@ const RewardManagement = ({ content, onUpdated }: {
                         </span>
                         <ChevronDown
                           className={cn(
-                            "h-4 w-4 text-muted-foreground transition-transform duration-200",
+                            "h-4 w-4 text-muted-foreground motion-safe:transition-transform motion-safe:duration-200",
                             isFilterOpen && "rotate-180"
                           )}
                         />

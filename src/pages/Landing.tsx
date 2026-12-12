@@ -11,7 +11,10 @@ const LandingHeader = () => {
   const navigate = useNavigate();
 
   const links = [
-    { label: "소개", href: "#", onClick: () => window.scrollTo({ top: 0, behavior: "smooth" }) },
+    { label: "소개", href: "#", onClick: () => window.scrollTo({
+      top: 0,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    }) },
     { label: "역할", href: "#roles" },
     { label: "이용 흐름", href: "#host-flow" },
   ];

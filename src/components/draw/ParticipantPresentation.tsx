@@ -17,12 +17,10 @@ export function ResultSurface({ children, gradient = "from-mint/30 to-sky/30" }:
   );
 }
 
-export function ParticipantIcon({ children, reduceMotion = false }: { children: ReactNode; reduceMotion?: boolean }) {
+export function ParticipantIcon({ children }: { children: ReactNode }) {
   return (
-    <div className={`animate-float${reduceMotion ? " motion-reduce:animate-none!" : ""}`}>
-      <div className="w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center">
-        {children}
-      </div>
+    <div className="w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center">
+      {children}
     </div>
   );
 }
@@ -30,16 +28,16 @@ export function ParticipantIcon({ children, reduceMotion = false }: { children: 
 export function PrimaryAction({ className = "", ...props }: ComponentProps<"button">) {
   return (
     <button
-      className={`w-full h-14 rounded-2xl bg-primary text-primary-foreground font-bold text-lg shadow-[var(--shadow-soft)] hover:brightness-105 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none transition-all ${className}`}
+      className={`w-full h-14 rounded-2xl bg-primary text-primary-foreground font-bold text-lg shadow-[var(--shadow-soft)] hover:brightness-105 disabled:opacity-50 disabled:pointer-events-none transition-[background-color,border-color,color,filter] ${className}`}
       {...props}
     />
   );
 }
 
-export function ResultIcon({ reduceMotion = false, icon: Icon = Sparkles }: { reduceMotion?: boolean; icon?: LucideIcon }) {
+export function ResultIcon({ icon: Icon = Sparkles }: { icon?: LucideIcon }) {
   return (
     <div className="flex justify-center">
-      <div className={`animate-pop w-14 h-14 rounded-2xl bg-card/80 flex items-center justify-center${reduceMotion ? " motion-reduce:animate-none!" : ""}`}>
+      <div className="animate-pop w-14 h-14 rounded-2xl bg-card/80 flex items-center justify-center">
         <Icon className="w-7 h-7 text-primary" />
       </div>
     </div>

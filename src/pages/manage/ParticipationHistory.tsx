@@ -228,7 +228,7 @@ const ParticipationHistory: React.FC = () => {
         {loading ? (
           <Card>
             <CardContent className="py-16 flex flex-col items-center text-center gap-3">
-              <Loader2 className="h-7 w-7 animate-spin text-primary" />
+              <Loader2 className="h-7 w-7 motion-safe:animate-spin text-primary" />
               <p className="text-sm text-muted-foreground">참여 내역을 불러오는 중...</p>
             </CardContent>
           </Card>
