@@ -226,10 +226,10 @@ export function MessageParticipant({ content: initialContent }: {
   const actionErrorIds = [error && "message-action-error", contentError && "message-status-error"].filter(Boolean).join(" ") || undefined;
 
   return (
-    <section className="animate-bounce-in max-sm:animate-none! motion-reduce:animate-none! flex flex-col items-center gap-6 w-full">
+    <section className="flex flex-col items-center gap-6 w-full">
       {(stage === "scheduled" || stage === "closed") && (
         <>
-          <ParticipantIcon reduceMotion>
+          <ParticipantIcon>
             <Icon aria-hidden="true" className="w-10 h-10 text-primary" />
           </ParticipantIcon>
           <div className="w-full text-center">
@@ -245,12 +245,11 @@ export function MessageParticipant({ content: initialContent }: {
 
       {stage === "complete" && (
         <ResultSurface>
-          <ResultIcon reduceMotion icon={MailCheck} />
+          <ResultIcon icon={MailCheck} />
           <h2
             ref={headingRef}
             tabIndex={-1}
-            className="text-xl font-extrabold text-card-foreground animate-pop motion-reduce:animate-none! focus:outline-none"
-            style={{ animationDelay: "0.35s", animationFillMode: "backwards" }}
+            className="text-xl font-extrabold text-card-foreground focus:outline-none"
           >
             {title}
           </h2>
@@ -295,7 +294,7 @@ export function MessageParticipant({ content: initialContent }: {
           <blockquote className="min-h-32 whitespace-pre-wrap rounded-2xl border border-border bg-muted/60 px-4 py-3 text-sm leading-relaxed [overflow-wrap:anywhere]">
             {draft}
           </blockquote>
-          <button type="button" className="w-full h-12 rounded-2xl border border-primary/30 bg-primary/10 text-foreground font-semibold hover:bg-primary/20 disabled:opacity-50 disabled:pointer-events-none transition-all" disabled={pending} onClick={() => setPreview(false)}>
+          <button type="button" className="w-full h-12 rounded-2xl border border-primary/30 bg-primary/10 text-foreground font-semibold hover:bg-primary/20 disabled:opacity-50 disabled:pointer-events-none transition-colors" disabled={pending} onClick={() => setPreview(false)}>
             다시 작성
           </button>
           {actionFeedback}

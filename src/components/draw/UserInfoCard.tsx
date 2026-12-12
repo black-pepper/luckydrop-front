@@ -98,7 +98,7 @@ const UserInfoCard = ({
   };
 
   return (
-    <div className="animate-bounce-in flex flex-col items-center gap-5 w-full max-w-sm mx-auto">
+    <div className="flex flex-col items-center gap-5 w-full max-w-sm mx-auto">
       <ParticipantCard>
         <ParticipantHeader userName={userName} />
 
@@ -116,7 +116,7 @@ const UserInfoCard = ({
           <button
             onClick={onViewHistory}
             disabled={cooldownRemainingSeconds > 0}
-            className="w-full h-11 rounded-2xl bg-primary/10 text-primary font-semibold text-sm hover:bg-primary/20 disabled:opacity-50 disabled:pointer-events-none transition-all flex items-center justify-center gap-1.5"
+            className="w-full h-11 rounded-2xl bg-primary/10 text-primary font-semibold text-sm hover:bg-primary/20 disabled:opacity-50 disabled:pointer-events-none transition-colors flex items-center justify-center gap-1.5"
           >
             <ClipboardList className="w-3.5 h-3.5" />
             {cooldownRemainingSeconds > 0 ? `${cooldownRemainingSeconds}초 후 다시 시도` : "내 결과 보기"}

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import Index from "./Index";
@@ -85,4 +85,40 @@ it("reads the DRAW verify detail and preserves ordinary errors and out-of-period
   fireEvent.click(screen.getByRole("button", { name: "내 결과 보기" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("코드 오류");
   expect(screen.queryByText("아직 뽑기 결과가 없어요")).toBeNull();
+});
+
+it("completes a reduced-motion DRAW once at the existing timing without cycling the gift", async () => {
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  vi.stubGlobal("matchMedia", () => ({ ...reducedMotion, matches: true }));
+  const fetch = vi.fn(async (url: string) => {
+    if (url === base) return success({ ...content, type: "DRAW" });
+    if (url === base + "/verify") return success({ type: "DRAW", detail: {
+      name: "참가자", canDraw: true, remainingCount: 1, drawStatus: "DRAWABLE",
+    } });
+    if (url === base + "/draw/execute") return success({ drawNo: 1, remainingCount: 0, rewardName: "테스트 보상" });
+    throw new Error("Unexpected request");
+  });
+  vi.stubGlobal("fetch", fetch);
+  open("/draw/A%2FB?code=Mix-01");
+  await verify();
+  const start = await screen.findByRole("button", { name: /뽑기 시작/ });
+
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(start);
+    fireEvent.click(screen.getByRole("button", { name: "🎁" }));
+    act(() => vi.advanceTimersByTime(1799));
+    expect(screen.getByRole("button", { name: "🎁" })).toBeDisabled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByText("결과를 확인하세요!")).toBeVisible();
+    act(() => vi.advanceTimersByTime(499));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(screen.getByRole("heading", { name: "테스트 보상" })).toBeVisible();
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([base, base + "/verify", base + "/draw/execute"]);
+  } finally {
+    vi.useRealTimers();
+    random.mockRestore();
+  }
 });

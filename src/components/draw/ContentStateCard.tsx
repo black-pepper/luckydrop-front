@@ -25,9 +25,9 @@ const ContentStateCard = ({ type, message, onHome }: ContentStateCardProps) => {
       : message ?? "잠시 후 다시 접속해 주세요.";
 
   return (
-    <div className="animate-bounce-in flex flex-col items-center gap-6 w-full max-w-sm mx-auto text-center">
+    <div className="flex flex-col items-center gap-6 w-full max-w-sm mx-auto text-center">
       <ParticipantIcon>
-        <Icon className={`w-10 h-10 text-primary ${isLoading ? "animate-spin" : ""}`} />
+        <Icon className={`w-10 h-10 text-primary ${isLoading ? "motion-safe:animate-spin" : ""}`} />
       </ParticipantIcon>
 
       <StateText>

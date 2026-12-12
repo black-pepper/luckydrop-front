@@ -47,7 +47,7 @@ const InquiriesList: React.FC = () => {
 
       {loading ? (
         <Card className="p-10 flex flex-col items-center text-center gap-3">
-          <Loader2 className="h-7 w-7 animate-spin text-primary" />
+          <Loader2 className="h-7 w-7 motion-safe:animate-spin text-primary" />
           <p className="text-sm text-muted-foreground">문의 목록을 불러오는 중...</p>
         </Card>
       ) : error ? (
@@ -74,7 +74,7 @@ const InquiriesList: React.FC = () => {
 
             return (
               <Link key={item.id} to={`/manage/inquiries/${item.id}`}>
-                <Card className="p-4 sm:p-5 hover:border-primary/40 hover:shadow-sm transition-all group">
+                <Card className="p-4 sm:p-5 hover:border-primary/40 hover:shadow-sm transition-[border-color,box-shadow] group">
                   <div className="flex items-start gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2 mb-1.5">

@@ -46,7 +46,7 @@ const RewardListCard = ({ contentCode, invitationCode, cooldownRemainingSeconds 
       <button
         onClick={handleToggle}
         disabled={isCoolingDown}
-        className="w-full h-11 rounded-2xl bg-accent/60 text-accent-foreground font-semibold text-sm hover:bg-accent/80 disabled:opacity-50 disabled:pointer-events-none transition-all flex items-center justify-center gap-1.5"
+        className="w-full h-11 rounded-2xl bg-accent/60 text-accent-foreground font-semibold text-sm hover:bg-accent/80 disabled:opacity-50 disabled:pointer-events-none transition-colors flex items-center justify-center gap-1.5"
       >
         <Gift className="w-3.5 h-3.5" />
         {isCoolingDown ? `${cooldownRemainingSeconds}초 후 다시 시도` : "보상 목록 보기"}
