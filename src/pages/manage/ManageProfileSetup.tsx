@@ -23,8 +23,8 @@ type SaveState =
   | { status: "idle" | "saving" | "save-error" | "confirming" | "confirm-error" | "complete" }
   | { status: "invalid"; message: string };
 
-const alertClass = "rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-destructive";
-const fullWidthButtonClass = "w-full font-semibold motion-reduce:transition-none";
+const alertClass = "rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-foreground";
+const fullWidthButtonClass = "w-full font-semibold text-accent-foreground motion-reduce:transition-none";
 
 function ProfileNameForm({
   initialName,
@@ -99,7 +99,7 @@ function ProfileNameForm({
           name="name"
           autoComplete="name"
           placeholder="이름을 입력해 주세요"
-          className="h-11 aria-invalid:border-destructive"
+          className="h-11 placeholder:text-foreground/80 aria-invalid:border-destructive"
           value={name}
           disabled={saving || confirming || confirmationFailed || loggingOut}
           aria-invalid={Boolean(fieldError)}
@@ -119,7 +119,7 @@ function ProfileNameForm({
         <p id="profile-name-help" className="break-keep text-sm text-muted-foreground">
           기본 이름을 그대로 사용하거나 원하는 이름으로 변경할 수 있어요.
         </p>
-        {fieldError && <p id="profile-name-error" role="alert" className="text-sm text-destructive">{fieldError}</p>}
+        {fieldError && <p id="profile-name-error" role="alert" className="text-sm font-medium">{fieldError}</p>}
       </div>
 
       {saveState.status === "save-error" && (
