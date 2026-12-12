@@ -12,8 +12,11 @@ const DrawBox = ({ onComplete }: DrawBoxProps) => {
 
   useEffect(() => {
     if (phase === "shaking") {
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
       const interval = setInterval(() => {
-        setCurrentEmoji(emojis[Math.floor(Math.random() * emojis.length)]);
+        if (!reducedMotion.matches) {
+          setCurrentEmoji(emojis[Math.floor(Math.random() * emojis.length)]);
+        }
       }, 100);
 
       const timer = setTimeout(() => {
@@ -38,7 +41,7 @@ const DrawBox = ({ onComplete }: DrawBoxProps) => {
   };
 
   return (
-    <div className="animate-bounce-in flex flex-col items-center gap-8 w-full max-w-sm mx-auto">
+    <div className="flex flex-col items-center gap-8 w-full max-w-sm mx-auto">
       <p className="text-muted-foreground font-semibold text-sm">
         {phase === "ready" && "아래 상자를 터치하세요!"}
         {phase === "shaking" && "두근두근... 🥁"}
@@ -50,27 +53,27 @@ const DrawBox = ({ onComplete }: DrawBoxProps) => {
         disabled={phase !== "ready"}
         className={`
           w-40 h-40 rounded-2xl flex items-center justify-center text-7xl
-          transition-all cursor-pointer select-none
-          ${phase === "ready" ? "bg-lemon/60 hover:bg-lemon/80 animate-float shadow-[var(--shadow-card)]" : ""}
-          ${phase === "shaking" ? "bg-peach/60 animate-shake animate-sparkle" : ""}
-          ${phase === "opening" ? "bg-lavender/60 scale-110 opacity-0 transition-all duration-500" : ""}
+          transition-colors cursor-pointer select-none
+          ${phase === "ready" ? "bg-lemon/60 hover:bg-lemon/80 shadow-[var(--shadow-card)]" : ""}
+          ${phase === "shaking" ? "bg-peach/60 animate-sparkle" : ""}
+          ${phase === "opening" ? "bg-lavender/60" : ""}
           disabled:cursor-default
         `}
       >
-        {phase === "opening" ? "✨" : currentEmoji}
+        <span className={phase === "shaking" ? "animate-shake" : phase === "opening" ? "animate-pop" : "animate-float"}>
+          {phase === "opening" ? "✨" : currentEmoji}
+        </span>
       </button>
 
-      {phase === "ready" && (
-        <div className="flex gap-1.5">
-          {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="w-2 h-2 rounded-full bg-primary/30"
-              style={{ animation: `float 2s ease-in-out ${i * 0.3}s infinite` }}
-            />
-          ))}
-        </div>
-      )}
+      <div aria-hidden="true" className={phase === "ready" ? "flex gap-1.5" : "invisible flex gap-1.5"}>
+        {[0, 1, 2].map((i) => (
+          <div
+            key={i}
+            className={`w-2 h-2 rounded-full bg-primary/30${phase === "ready" ? " animate-float" : ""}`}
+            style={{ animationDuration: "2s", animationDelay: `${i * 0.3}s` }}
+          />
+        ))}
+      </div>
     </div>
   );
 };

@@ -39,7 +39,7 @@ const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, 
   };
 
   return (
-    <div className="animate-bounce-in flex flex-col items-center gap-6 w-full max-w-sm mx-auto">
+    <div className="flex flex-col items-center gap-6 w-full max-w-sm mx-auto">
       <ParticipantIcon>
         <Icon className="w-10 h-10 text-primary" />
       </ParticipantIcon>
@@ -63,7 +63,7 @@ const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, 
             autoComplete={messageHint ? "off" : undefined}
             aria-invalid={messageHint && error ? true : undefined}
             aria-describedby={messageHint && error ? messageErrorId : undefined}
-            className={`w-full h-14 px-4 text-center text-lg font-bold tracking-widest rounded-2xl border-2 bg-card text-card-foreground placeholder:text-muted-foreground/50 placeholder:font-normal placeholder:tracking-normal focus:outline-none focus:ring-4 transition-all ${
+            className={`w-full h-14 px-4 text-center text-lg font-bold tracking-widest rounded-2xl border-2 bg-card text-card-foreground placeholder:text-muted-foreground/50 placeholder:font-normal placeholder:tracking-normal focus:outline-none focus:ring-4 transition-[border-color,box-shadow] ${
               error
                 ? "border-destructive focus:border-destructive focus:ring-destructive/10"
                 : "border-border focus:border-primary focus:ring-primary/10"
@@ -73,7 +73,7 @@ const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, 
         </div>
 
         {error && (
-          <div id={messageHint ? messageErrorId : undefined} role={messageHint ? "alert" : undefined} className="flex items-start gap-2 rounded-xl bg-destructive/5 border border-destructive/15 px-3 py-2.5 animate-pop">
+          <div id={messageHint ? messageErrorId : undefined} role={messageHint ? "alert" : undefined} className="flex items-start gap-2 rounded-xl bg-destructive/5 border border-destructive/15 px-3 py-2.5">
             <AlertCircle className="w-4 h-4 text-destructive flex-shrink-0 mt-0.5" />
             <div>
               <p className="text-destructive text-sm font-semibold">{error}</p>
@@ -85,7 +85,7 @@ const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, 
         <button
           type="submit"
           disabled={!code.trim() || loading || isCoolingDown}
-          className="w-full h-14 rounded-2xl bg-primary text-primary-foreground font-bold text-lg shadow-[var(--shadow-soft)] hover:brightness-105 active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none transition-all"
+          className="w-full h-14 rounded-2xl bg-primary text-primary-foreground font-bold text-lg shadow-[var(--shadow-soft)] hover:brightness-105 disabled:opacity-40 disabled:pointer-events-none transition-[background-color,border-color,color,filter]"
         >
           {isCoolingDown ? `${cooldownRemainingSeconds}초 후 다시 시도` : loading ? "확인 중..." : "코드 확인"}
         </button>

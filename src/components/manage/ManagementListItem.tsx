@@ -15,7 +15,7 @@ export const ManagementAction = forwardRef<HTMLButtonElement, ComponentProps<typ
       if (document.activeElement === button && button.matches(":focus-visible")) setOpen(true);
     }, 100);
     onFocus?.(event);
-  }} type="button" size="icon" variant="ghost" className="h-11 w-11 text-muted-foreground hover:text-foreground" aria-label={label} {...props}>{children}</Button></TooltipTrigger><TooltipContent className="!animate-none">{label}</TooltipContent></Tooltip>;
+  }} type="button" size="icon" variant="ghost" className="h-11 w-11 text-muted-foreground hover:text-foreground" aria-label={label} {...props}>{children}</Button></TooltipTrigger><TooltipContent>{label}</TooltipContent></Tooltip>;
 });
 
 export function ManagementStatus({ children, drawn = false }: { children: ReactNode; drawn?: boolean }) {

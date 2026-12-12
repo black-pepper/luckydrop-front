@@ -126,7 +126,7 @@ const ManageSettings: React.FC = () => {
     return (
       <ManageLayout>
         <div className="flex items-center justify-center min-h-[60vh]">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          <Loader2 className="w-8 h-8 motion-safe:animate-spin text-primary" />
         </div>
       </ManageLayout>
     );
@@ -172,7 +172,7 @@ const ManageSettings: React.FC = () => {
                     disabled={!hasNameChanged || isUpdating}
                     className="whitespace-nowrap"
                   >
-                    {isUpdating && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                    {isUpdating && <Loader2 className="w-4 h-4 mr-2 motion-safe:animate-spin" />}
                     변경
                   </Button>
                 </div>

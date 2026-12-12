@@ -65,7 +65,7 @@ const InquiryDetail: React.FC = () => {
     return (
       <ManageLayout>
         <Card className="p-10 flex flex-col items-center text-center gap-3">
-          <Loader2 className="h-7 w-7 animate-spin text-primary" />
+          <Loader2 className="h-7 w-7 motion-safe:animate-spin text-primary" />
           <p className="text-sm text-muted-foreground">문의 정보를 불러오는 중...</p>
         </Card>
       </ManageLayout>
