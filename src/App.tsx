@@ -14,6 +14,7 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const Policy = lazy(() => import("./pages/Policy"));
 const Contact = lazy(() => import("./pages/Contact"));
 const ManageLogin = lazy(() => import("./pages/manage/ManageLogin"));
+const ManageProfileSetup = lazy(() => import("./pages/manage/ManageProfileSetup"));
 const ManageDashboard = lazy(() => import("./pages/manage/ManageDashboard"));
 const CreateContent = lazy(() => import("./pages/manage/CreateContent"));
 const ManageContent = lazy(() => import("./pages/manage/ManageContent"));
@@ -44,6 +45,10 @@ const App = () => (
 
             {/* Manage routes */}
             <Route path="/manage/login" element={<ManageLogin />} />
+            <Route
+              path="/manage/profile-setup"
+              element={<ProtectedRoute loadingMessage="불러오는 중"><ManageProfileSetup /></ProtectedRoute>}
+            />
             <Route path="/manage" element={<ProtectedRoute><ManageDashboard /></ProtectedRoute>} />
             <Route path="/manage/create" element={<ProtectedRoute><CreateContent /></ProtectedRoute>} />
             <Route path="/manage/settings" element={<ProtectedRoute><ManageSettings /></ProtectedRoute>} />
