@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import ManageLayout from "@/components/manage/ManageLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -16,54 +16,18 @@ import {
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { User, Calendar, Trash2, Loader2 } from "lucide-react";
-import { getCurrentUser, updateCurrentUser, withdrawUser } from "@/api/client";
-import { UserInfo } from "@/api/types";
+import { withdrawUser } from "@/api/client";
+import { useManageProfile } from "@/hooks/useManageProfile";
 import { supabase } from "@/lib/supabase";
 import { useNavigate } from "react-router-dom";
 
 const ManageSettings: React.FC = () => {
   const navigate = useNavigate();
-  const [user, setUser] = useState<UserInfo | null>(null);
-  const [name, setName] = useState("");
-  const [originalName, setOriginalName] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
+  const { account, profile, saveName, confirmProfile } = useManageProfile();
+  const originalName = profile.name ?? "";
+  const [name, setName] = useState(originalName);
   const [isUpdating, setIsUpdating] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-
-  useEffect(() => {
-    let ignore = false;
-
-    const initializeUserData = async () => {
-      try {
-        const userData = await getCurrentUser();
-
-        if (ignore) {
-          return;
-        }
-
-        setUser(userData);
-        setName(userData.name);
-        setOriginalName(userData.name);
-      } catch (error) {
-        if (ignore) {
-          return;
-        }
-
-        console.error("Failed to fetch user data:", error);
-        toast.error("계정 정보를 불러오는데 실패했습니다.");
-      } finally {
-        if (!ignore) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    void initializeUserData();
-
-    return () => {
-      ignore = true;
-    };
-  }, []);
 
   // 날짜 포맷 변환 (YYYY.MM.DD)
   const formatDate = (dateString?: string) => {
@@ -87,12 +51,12 @@ const ManageSettings: React.FC = () => {
     
     try {
       setIsUpdating(true);
-      const updatedUser = await updateCurrentUser({ name: name.trim() });
-      setUser(updatedUser);
-      setOriginalName(updatedUser.name);
-      setName(updatedUser.name);
+      const updatedUser = await confirmProfile(await saveName(name.trim()));
+      if (!updatedUser) throw new Error("The updated user profile could not be confirmed.");
+      setName(updatedUser.name ?? "");
       toast.success("이름이 변경되었습니다.");
     } catch (error) {
+      if (account.signal.aborted) return;
       console.error("Failed to update name:", error);
       toast.error("이름 변경에 실패했습니다.");
     } finally {
@@ -109,11 +73,13 @@ const ManageSettings: React.FC = () => {
   const handleDeleteAccount = async () => {
     try {
       setIsUpdating(true);
-      await withdrawUser();
+      await withdrawUser(account);
+      account.signal.throwIfAborted();
       await supabase.auth.signOut();
       toast.success("탈퇴 처리가 완료되었습니다.");
       navigate("/");
     } catch (error) {
+      if (account.signal.aborted) return;
       console.error("Failed to delete account:", error);
       toast.error("탈퇴 처리 중 오류가 발생했습니다.");
     } finally {
@@ -121,16 +87,6 @@ const ManageSettings: React.FC = () => {
       setIsDeleteDialogOpen(false);
     }
   };
-
-  if (isLoading) {
-    return (
-      <ManageLayout>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <Loader2 className="w-8 h-8 motion-safe:animate-spin text-primary" />
-        </div>
-      </ManageLayout>
-    );
-  }
 
   return (
     <ManageLayout>
@@ -198,7 +154,7 @@ const ManageSettings: React.FC = () => {
                   계정 생성일
                 </Label>
                 <div className="px-3 py-2 bg-gray-100 rounded-md text-gray-700 text-sm">
-                  {formatDate(user?.createdAt)}
+                  {formatDate(profile.createdAt)}
                 </div>
                 <p className="text-xs text-gray-400">
                   계정 생성일은 변경할 수 없습니다.

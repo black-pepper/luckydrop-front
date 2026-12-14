@@ -1,26 +1,26 @@
 import { useRef, useState, type FormEvent } from "react";
-import { Navigate } from "react-router-dom";
+import { ApiError } from "@/api/client";
+import type { UserInfo } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useManageProfile } from "@/hooks/useManageProfile";
 
 type ReadyProfile = {
   status: "ready";
-  accountId: string;
   initialName: string | null;
-  saveName: (name: string) => Promise<{ nameError: string } | void>;
-  confirmCompletion: () => Promise<boolean>;
+  saveName: (name: string) => Promise<UserInfo>;
+  confirmProfile: (saved?: UserInfo) => Promise<UserInfo | null>;
 };
 
-type ProfileSetupModel = (
-  | { status: "loading" }
+type ProfileSetupModel = { status: "loading" } | ((
   | { status: "error"; retry: () => void }
   | ReadyProfile
-) & { logout: () => Promise<void> };
+) & { logout: () => Promise<void> });
 
 type SaveState =
-  | { status: "idle" | "saving" | "save-error" | "confirming" | "confirm-error" | "complete" }
+  | { status: "idle" | "saving" | "save-error" | "confirming" | "confirm-error" }
   | { status: "invalid"; message: string };
 
 const alertClass = "rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-foreground";
@@ -29,10 +29,10 @@ const fullWidthButtonClass = "w-full font-semibold text-accent-foreground motion
 function ProfileNameForm({
   initialName,
   saveName,
-  confirmCompletion,
+  confirmProfile,
   loggingOut,
   onBusyChange,
-}: Pick<ReadyProfile, "initialName" | "saveName" | "confirmCompletion"> & {
+}: Pick<ReadyProfile, "initialName" | "saveName" | "confirmProfile"> & {
   loggingOut: boolean;
   onBusyChange: (busy: boolean) => void;
 }) {
@@ -46,11 +46,10 @@ function ProfileNameForm({
   const confirming = saveState.status === "confirming";
   const confirmationFailed = saveState.status === "confirm-error";
 
-  async function checkCompletion() {
+  async function checkCompletion(saved?: UserInfo) {
     setSaveState({ status: "confirming" });
     try {
-      const completed = await confirmCompletion();
-      setSaveState({ status: completed ? "complete" : "confirm-error" });
+      if (!await confirmProfile(saved)) setSaveState({ status: "confirm-error" });
     } catch {
       setSaveState({ status: "confirm-error" });
     }
@@ -74,21 +73,19 @@ function ProfileNameForm({
 
     void runOperation(async () => {
       setSaveState({ status: "saving" });
+      let saved: UserInfo;
       try {
-        const result = await saveName(trimmedName);
-        if (result) {
-          setSaveState({ status: "invalid", message: result.nameError });
-          return;
-        }
-      } catch {
-        setSaveState({ status: "save-error" });
+        saved = await saveName(trimmedName);
+      } catch (error) {
+        const fieldMessage = error instanceof ApiError
+          ? error.fieldErrors?.name ?? (error.errorCode === "VALIDATION_FAILED" ? "이름을 확인해 주세요." : undefined)
+          : undefined;
+        setSaveState(fieldMessage ? { status: "invalid", message: fieldMessage } : { status: "save-error" });
         return;
       }
-      await checkCompletion();
+      await checkCompletion(saved);
     });
   }
-
-  if (saveState.status === "complete") return <Navigate to="/manage" replace />;
 
   return (
     <form onSubmit={submit} className="space-y-6 text-left">
@@ -153,12 +150,13 @@ function ProfileNameForm({
   );
 }
 
-function ProfileSetupScreen({ model }: { model: ProfileSetupModel }) {
+export function ProfileSetupScreen({ model }: { model: ProfileSetupModel }) {
   const [formBusy, setFormBusy] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
 
   async function logout() {
+    if (model.status === "loading") return;
     setLoggingOut(true);
     setLogoutError(false);
     try {
@@ -219,9 +217,9 @@ function ProfileSetupScreen({ model }: { model: ProfileSetupModel }) {
   );
 }
 
-export default function ManageProfileSetup({ model }: { model?: ProfileSetupModel }) {
-  // Supply an authenticated model after the backend contract is available.
-  if (!model) return <Navigate to="/manage" replace />;
-
-  return <ProfileSetupScreen key={model.status === "ready" ? model.accountId : undefined} model={model} />;
+export default function ManageProfileSetup() {
+  const { profile, saveName, confirmProfile, logout } = useManageProfile();
+  return <ProfileSetupScreen model={{
+    status: "ready", initialName: profile.name, saveName, confirmProfile, logout,
+  }} />;
 }

@@ -4,7 +4,6 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
-import ProtectedRoute from "./components/manage/ProtectedRoute";
 
 const queryClient = new QueryClient();
 
@@ -15,6 +14,7 @@ const Policy = lazy(() => import("./pages/Policy"));
 const Contact = lazy(() => import("./pages/Contact"));
 const ManageLogin = lazy(() => import("./pages/manage/ManageLogin"));
 const ManageProfileSetup = lazy(() => import("./pages/manage/ManageProfileSetup"));
+const ProtectedRoute = lazy(() => import("./components/manage/ProtectedRoute"));
 const ManageDashboard = lazy(() => import("./pages/manage/ManageDashboard"));
 const CreateContent = lazy(() => import("./pages/manage/CreateContent"));
 const ManageContent = lazy(() => import("./pages/manage/ManageContent"));
@@ -44,19 +44,18 @@ const App = () => (
             <Route path="/contact" element={<Contact />} />
 
             {/* Manage routes */}
-            <Route path="/manage/login" element={<ManageLogin />} />
-            <Route
-              path="/manage/profile-setup"
-              element={<ProtectedRoute loadingMessage="불러오는 중"><ManageProfileSetup /></ProtectedRoute>}
-            />
-            <Route path="/manage" element={<ProtectedRoute><ManageDashboard /></ProtectedRoute>} />
-            <Route path="/manage/create" element={<ProtectedRoute><CreateContent /></ProtectedRoute>} />
-            <Route path="/manage/settings" element={<ProtectedRoute><ManageSettings /></ProtectedRoute>} />
-            <Route path="/manage/inquiries" element={<ProtectedRoute><InquiriesList /></ProtectedRoute>} />
-            <Route path="/manage/inquiries/new" element={<ProtectedRoute><InquiryNew /></ProtectedRoute>} />
-            <Route path="/manage/inquiries/:id" element={<ProtectedRoute><InquiryDetail /></ProtectedRoute>} />
-            <Route path="/manage/history" element={<ProtectedRoute><ParticipationHistory /></ProtectedRoute>} />
-            <Route path="/manage/:contentCode" element={<ProtectedRoute><ManageContent /></ProtectedRoute>} />
+            <Route element={<ProtectedRoute />}>
+              <Route path="/manage/login" element={<ManageLogin />} />
+              <Route path="/manage/profile-setup" element={<ManageProfileSetup />} />
+              <Route path="/manage" element={<ManageDashboard />} />
+              <Route path="/manage/create" element={<CreateContent />} />
+              <Route path="/manage/settings" element={<ManageSettings />} />
+              <Route path="/manage/inquiries" element={<InquiriesList />} />
+              <Route path="/manage/inquiries/new" element={<InquiryNew />} />
+              <Route path="/manage/inquiries/:id" element={<InquiryDetail />} />
+              <Route path="/manage/history" element={<ParticipationHistory />} />
+              <Route path="/manage/:contentCode" element={<ManageContent />} />
+            </Route>
 
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
