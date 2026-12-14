@@ -23,8 +23,8 @@ type SaveState =
   | { status: "idle" | "saving" | "save-error" | "confirming" | "confirm-error" }
   | { status: "invalid"; message: string };
 
-const alertClass = "rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-foreground";
-const fullWidthButtonClass = "w-full font-semibold text-accent-foreground motion-reduce:transition-none";
+const alertClass = "rounded-md border border-destructive/30 border-l-2 border-l-destructive bg-destructive/5 px-3 py-2.5 text-sm leading-6 break-words text-foreground";
+const fullWidthButtonClass = "h-auto min-h-12 w-full whitespace-normal px-4 py-3 text-base leading-6 font-bold text-accent-foreground focus-visible:ring-accent-foreground ring-offset-card disabled:bg-muted disabled:text-foreground/80 disabled:opacity-100 motion-reduce:transition-none";
 
 function ProfileNameForm({
   initialName,
@@ -88,15 +88,15 @@ function ProfileNameForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6 text-left">
-      <div className="space-y-2">
-        <Label htmlFor="profile-name">이름</Label>
+    <form onSubmit={submit} className="grid gap-5">
+      <div className="grid gap-2">
+        <Label htmlFor="profile-name" className="text-base leading-6 font-bold">이름</Label>
         <Input
           id="profile-name"
           name="name"
           autoComplete="name"
           placeholder="이름을 입력해 주세요"
-          className="h-11 placeholder:text-foreground/80 aria-invalid:border-destructive"
+          className="h-auto min-h-12 border-muted-foreground/80 bg-card px-4 py-2.5 text-base leading-6 placeholder:text-foreground/80 focus-visible:ring-accent-foreground ring-offset-card aria-invalid:border-destructive disabled:bg-muted disabled:opacity-100 md:text-base"
           value={name}
           disabled={saving || confirming || confirmationFailed || loggingOut}
           aria-invalid={Boolean(fieldError)}
@@ -113,10 +113,10 @@ function ProfileNameForm({
             }
           }}
         />
-        <p id="profile-name-help" className="break-keep text-sm text-muted-foreground">
+        <p id="profile-name-help" className="break-keep text-sm leading-6 text-pretty text-foreground/80">
           기본 이름을 그대로 사용하거나 원하는 이름으로 변경할 수 있어요.
         </p>
-        {fieldError && <p id="profile-name-error" role="alert" className="text-sm font-medium">{fieldError}</p>}
+        {fieldError && <p id="profile-name-error" role="alert" className={alertClass}>{fieldError}</p>}
       </div>
 
       {saveState.status === "save-error" && (
@@ -126,6 +126,9 @@ function ProfileNameForm({
         <p role="alert" className={alertClass}>설정 상태를 확인하지 못했어요. 다시 시도해 주세요.</p>
       )}
 
+      <span role="status" className="sr-only">
+        {saving ? "저장 중" : confirming ? "설정 상태 확인 중" : ""}
+      </span>
       {confirmationFailed || confirming ? (
         <Button
           type="button"
@@ -170,46 +173,53 @@ export function ProfileSetupScreen({ model }: { model: ProfileSetupModel }) {
 
   const loading = model.status === "loading";
   return (
-    <main lang="ko" className="flex min-h-svh items-center justify-center bg-manage-bg px-4 py-4">
+    <main lang="ko" className="flex min-h-svh items-center justify-center bg-background px-4 py-6 sm:py-10">
       {loading ? (
-        <p role="status" className="text-sm text-muted-foreground">불러오는 중</p>
+        <p role="status" className="text-base font-semibold text-foreground/80">불러오는 중</p>
       ) : (
-        <Card className="w-full max-w-sm text-center shadow-lg">
-          <CardContent className="p-6 sm:p-8">
-            <header className="mb-6 break-keep">
-              <p className="mb-4 text-2xl font-bold text-foreground">LuckyDrop</p>
-              <h1 className="text-xl font-bold text-foreground">럭키드롭에 오신 것을 환영해요!</h1>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+        <Card className="w-full max-w-md shadow-[var(--shadow-card)]">
+          <CardContent className="p-0">
+            <header className="rounded-t-lg border-b bg-background/60 px-6 pt-7 pb-6 break-keep sm:px-9 sm:pt-8 sm:pb-7">
+              <p lang="en" className="mb-4 text-lg leading-6 font-extrabold tracking-tight text-accent-foreground">
+                LuckyDrop
+              </p>
+              <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-foreground sm:text-[1.75rem]">
+                럭키드롭에 오신 것을 환영해요!
+              </h1>
+              <p className="mt-2 text-base leading-relaxed text-foreground/80">
                 럭키드롭에서 사용할 이름을 설정해 주세요.
               </p>
             </header>
-            {model.status === "error" ? (
-              <div className="space-y-6">
-                <p role="alert" className={alertClass}>사용자 정보를 불러오지 못했어요.</p>
-                <Button size="lg" className={fullWidthButtonClass} disabled={loggingOut} onClick={model.retry}>
-                  다시 시도
+            <div className="px-6 pt-6 pb-4 sm:px-9 sm:pt-7 sm:pb-5">
+              {model.status === "error" ? (
+                <div className="grid gap-5">
+                  <p role="alert" className={alertClass}>사용자 정보를 불러오지 못했어요.</p>
+                  <Button size="lg" className={fullWidthButtonClass} disabled={loggingOut} onClick={model.retry}>
+                    다시 시도
+                  </Button>
+                </div>
+              ) : (
+                <ProfileNameForm
+                  {...model}
+                  loggingOut={loggingOut}
+                  onBusyChange={setFormBusy}
+                />
+              )}
+              {logoutError && (
+                <p role="alert" className={`mt-4 ${alertClass}`}>로그아웃하지 못했어요. 다시 시도해 주세요.</p>
+              )}
+              <div className="mt-2 flex justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-auto min-h-11 whitespace-normal px-3 py-2 leading-5 font-semibold text-foreground/80 hover:bg-background hover:text-foreground focus-visible:ring-accent-foreground ring-offset-card motion-reduce:transition-none"
+                  disabled={loggingOut || formBusy}
+                  onClick={() => void logout()}
+                >
+                  {loggingOut ? "로그아웃 중" : "로그아웃"}
                 </Button>
               </div>
-            ) : (
-              <ProfileNameForm
-                {...model}
-                loggingOut={loggingOut}
-                onBusyChange={setFormBusy}
-              />
-            )}
-            {logoutError && (
-              <p role="alert" className={`mt-4 ${alertClass}`}>로그아웃하지 못했어요. 다시 시도해 주세요.</p>
-            )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="lg"
-              className="mt-4 text-muted-foreground motion-reduce:transition-none"
-              disabled={loggingOut || formBusy}
-              onClick={() => void logout()}
-            >
-              {loggingOut ? "로그아웃 중" : "로그아웃"}
-            </Button>
+            </div>
           </CardContent>
         </Card>
       )}
