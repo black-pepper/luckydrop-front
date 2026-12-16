@@ -61,7 +61,7 @@ const failure = (status: number, errorCode: string, fieldErrors?: Record<string,
   Response.json({ success: false, errorCode, fieldErrors }, { status });
 
 const button = (name: string) => screen.getByRole("button", { name });
-const nameInput = () => screen.getByRole("textbox", { name: "이름" });
+const nameInput = () => screen.getByRole("textbox", { name: "닉네임" });
 const editName = (value: string) => fireEvent.change(nameInput(), { target: { value } });
 const submitForm = () => fireEvent.submit(nameInput().closest("form")!);
 
@@ -95,7 +95,7 @@ it("preserves a protected URL through Google initiation, OAuth return, and an ex
   expect(screen.queryByText("콘텐츠 관리")).not.toBeInTheDocument();
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   await act(() => get.resolve(success(profile("기본 이름", false))));
-  expect(await screen.findByRole("textbox", { name: "이름" })).toHaveValue("기본 이름");
+  expect(await screen.findByRole("textbox", { name: "닉네임" })).toHaveValue("기본 이름");
   expect(window.location.pathname).toBe("/manage/profile-setup");
 
   fireEvent.compositionStart(nameInput());
@@ -103,7 +103,7 @@ it("preserves a protected URL through Google initiation, OAuth return, and an ex
   submitForm();
   expect(fetch).toHaveBeenCalledTimes(1);
   fireEvent.compositionEnd(nameInput());
-  fireEvent.click(button("시작하기"));
+  fireEvent.click(button("닉네임 설정 완료"));
   submitForm();
   expect(button("저장 중")).toBeDisabled();
   expect(nameInput()).toBeDisabled();
@@ -146,10 +146,10 @@ it("distinguishes lookup errors and missing or invalid completion from a null na
     fireEvent.click(button("다시 시도"));
   }
 
-  expect(await screen.findByRole("textbox", { name: "이름" })).toHaveValue("");
+  expect(await screen.findByRole("textbox", { name: "닉네임" })).toHaveValue("");
   expect(location.pathname).toBe("/manage/profile-setup");
   editName(" \t ");
-  expect(button("시작하기")).toBeDisabled();
+  expect(button("닉네임 설정 완료")).toBeDisabled();
   submitForm();
   expect(fetch).toHaveBeenCalledTimes(4);
 });
@@ -165,18 +165,18 @@ it("preserves input on validation and server failures and retries confirmation w
     .mockResolvedValueOnce(success(profile("고친 이름", true)));
   vi.stubGlobal("fetch", fetch);
   open("/manage/history");
-  await screen.findByRole("textbox", { name: "이름" });
+  await screen.findByRole("textbox", { name: "닉네임" });
   editName("  새 이름  ");
-  fireEvent.click(button("시작하기"));
-  expect(await screen.findByRole("alert")).toHaveTextContent("이름을 입력해 주세요.");
-  expect(nameInput()).toHaveAccessibleDescription(/이름을 입력해 주세요/);
+  fireEvent.click(button("닉네임 설정 완료"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("닉네임을 입력해 주세요.");
+  expect(nameInput()).toHaveAccessibleDescription(/닉네임을 입력해 주세요/);
   expect(nameInput()).toHaveAttribute("aria-invalid", "true");
 
   editName("  고친 이름  ");
-  fireEvent.click(button("시작하기"));
-  expect(await screen.findByRole("alert")).toHaveTextContent("이름을 저장하지 못했어요.");
+  fireEvent.click(button("닉네임 설정 완료"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("닉네임을 저장하지 못했어요.");
   expect(nameInput()).toHaveValue("  고친 이름  ");
-  fireEvent.click(button("시작하기"));
+  fireEvent.click(button("닉네임 설정 완료"));
   for (let attempt = 0; attempt < 2; attempt++) {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(attempt + 5));
     expect(await screen.findByRole("alert")).toHaveTextContent("설정 상태를 확인하지 못했어요.");
@@ -197,7 +197,7 @@ it("clears the draft and refetches after logout, incomplete relogin, and a simul
   });
   vi.stubGlobal("fetch", fetch);
   const view = open("/manage");
-  await screen.findByRole("textbox", { name: "이름" });
+  await screen.findByRole("textbox", { name: "닉네임" });
   editName("저장하지 않은 편집");
   auth.signOut.mockResolvedValueOnce({ error: new Error("offline") });
   fireEvent.click(button("로그아웃"));
@@ -207,9 +207,9 @@ it("clears the draft and refetches after logout, incomplete relogin, and a simul
   expect(await screen.findByRole("button", { name: "Google로 시작하기" })).toBeVisible();
 
   act(() => changeSession(sessionFor("one")));
-  expect(await screen.findByRole("textbox", { name: "이름" })).toHaveValue("기본 이름");
+  expect(await screen.findByRole("textbox", { name: "닉네임" })).toHaveValue("기본 이름");
   editName("저장된 이름");
-  fireEvent.click(button("시작하기"));
+  fireEvent.click(button("닉네임 설정 완료"));
   expect(await screen.findByRole("heading", { name: "관리 홈" })).toBeVisible();
   act(() => changeSession(null));
   await screen.findByRole("button", { name: "Google로 시작하기" });
@@ -239,11 +239,11 @@ it("shares the confirmed profile with account settings and stores the updated na
   open("/manage/settings");
   expect(await screen.findByRole("textbox", { name: "이름" })).toHaveValue("기존 이름");
   expect(fetch).toHaveBeenCalledTimes(1);
-  editName("수정한 이름");
+  fireEvent.change(screen.getByRole("textbox", { name: "이름" }), { target: { value: "수정한 이름" } });
   fireEvent.click(button("변경"));
   expect(await screen.findByText("이름이 변경되었습니다.")).toBeVisible();
   expect(button("변경")).toBeDisabled();
-  expect(nameInput()).toHaveValue("수정한 이름");
+  expect(screen.getByRole("textbox", { name: "이름" })).toHaveValue("수정한 이름");
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
@@ -276,7 +276,7 @@ it("clears former accounts, cancels stale reads and writes, and preserves same-a
   );
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
   act(() => changeSession(sessionFor("two")));
-  expect(await screen.findByRole("textbox", { name: "이름" })).toHaveValue("두 번째 이름");
+  expect(await screen.findByRole("textbox", { name: "닉네임" })).toHaveValue("두 번째 이름");
   await act(() => formerGet.resolve(success(profile("첫 번째 이름", true))));
   expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
   expect(client.getQueryState(currentUserKey("one"))).toBeUndefined();
@@ -284,10 +284,10 @@ it("clears former accounts, cancels stale reads and writes, and preserves same-a
   editName("편집 중");
   await act(async () => { await client.refetchQueries({ queryKey: currentUserKey("two") }); });
   expect(nameInput()).toHaveValue("편집 중");
-  fireEvent.click(button("시작하기"));
+  fireEvent.click(button("닉네임 설정 완료"));
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
   act(() => changeSession(sessionFor("three")));
-  expect(await screen.findByRole("textbox", { name: "이름" })).toHaveValue("세 번째 이름");
+  expect(await screen.findByRole("textbox", { name: "닉네임" })).toHaveValue("세 번째 이름");
   await act(() => formerPut.resolve(success(profile("편집 중", true))));
   expect(fetch.mock.calls[3][1].signal.aborted).toBe(true);
   expect(client.getQueryState(currentUserKey("two"))).toBeUndefined();
@@ -295,7 +295,7 @@ it("clears former accounts, cancels stale reads and writes, and preserves same-a
   void client.refetchQueries({ queryKey: currentUserKey("three") });
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(6));
   editName("완료된 이름");
-  fireEvent.click(button("시작하기"));
+  fireEvent.click(button("닉네임 설정 완료"));
   expect(await screen.findByRole("heading", { name: "관리 홈" })).toBeVisible();
   await act(() => staleGet.resolve(success(profile("예전 이름", false))));
   expect(fetch.mock.calls[5][1].signal.aborted).toBe(true);

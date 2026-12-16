@@ -1,8 +1,9 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Check, LogOut } from "lucide-react";
 import { ApiError } from "@/api/client";
 import type { UserInfo } from "@/api/types";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useManageProfile } from "@/hooks/useManageProfile";
@@ -24,7 +25,7 @@ type SaveState =
   | { status: "invalid"; message: string };
 
 const alertClass = "rounded-md border border-destructive/30 border-l-2 border-l-destructive bg-destructive/5 px-3 py-2.5 text-sm leading-6 break-words text-foreground";
-const fullWidthButtonClass = "h-auto min-h-12 w-full whitespace-normal px-4 py-3 text-base leading-6 font-bold text-accent-foreground focus-visible:ring-accent-foreground ring-offset-card disabled:bg-muted disabled:text-foreground/80 disabled:opacity-100 motion-reduce:transition-none";
+const fullWidthButtonClass = "w-full motion-reduce:transition-none";
 
 function ProfileNameForm({
   initialName,
@@ -32,9 +33,11 @@ function ProfileNameForm({
   confirmProfile,
   loggingOut,
   onBusyChange,
+  logoutAction,
 }: Pick<ReadyProfile, "initialName" | "saveName" | "confirmProfile"> & {
   loggingOut: boolean;
   onBusyChange: (busy: boolean) => void;
+  logoutAction: ReactNode;
 }) {
   const [name, setName] = useState(initialName ?? "");
   const [saveState, setSaveState] = useState<SaveState>({ status: "idle" });
@@ -78,7 +81,8 @@ function ProfileNameForm({
         saved = await saveName(trimmedName);
       } catch (error) {
         const fieldMessage = error instanceof ApiError
-          ? error.fieldErrors?.name ?? (error.errorCode === "VALIDATION_FAILED" ? "이름을 확인해 주세요." : undefined)
+          ? error.fieldErrors?.name?.replace(/이름/g, "닉네임")
+            ?? (error.errorCode === "VALIDATION_FAILED" ? "닉네임을 확인해 주세요." : undefined)
           : undefined;
         setSaveState(fieldMessage ? { status: "invalid", message: fieldMessage } : { status: "save-error" });
         return;
@@ -88,19 +92,20 @@ function ProfileNameForm({
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-5">
-      <div className="grid gap-2">
-        <Label htmlFor="profile-name" className="text-base leading-6 font-bold">이름</Label>
+    <form onSubmit={submit} className="space-y-6">
+      <div>
+        <Label htmlFor="profile-name">닉네임</Label>
         <Input
           id="profile-name"
           name="name"
-          autoComplete="name"
-          placeholder="이름을 입력해 주세요"
-          className="h-auto min-h-12 border-muted-foreground/80 bg-card px-4 py-2.5 text-base leading-6 placeholder:text-foreground/80 focus-visible:ring-accent-foreground ring-offset-card aria-invalid:border-destructive disabled:bg-muted disabled:opacity-100 md:text-base"
+          autoComplete="nickname"
+          placeholder="닉네임을 입력해주세요"
+          required
+          className="mt-2 h-11 bg-card aria-invalid:border-destructive"
           value={name}
           disabled={saving || confirming || confirmationFailed || loggingOut}
           aria-invalid={Boolean(fieldError)}
-          aria-describedby={fieldError ? "profile-name-help profile-name-error" : "profile-name-help"}
+          aria-describedby={fieldError ? "profile-name-error" : undefined}
           onChange={(event) => {
             setName(event.target.value);
             setSaveState({ status: "idle" });
@@ -113,14 +118,11 @@ function ProfileNameForm({
             }
           }}
         />
-        <p id="profile-name-help" className="break-keep text-sm leading-6 text-pretty text-foreground/80">
-          기본 이름을 그대로 사용하거나 원하는 이름으로 변경할 수 있어요.
-        </p>
-        {fieldError && <p id="profile-name-error" role="alert" className={alertClass}>{fieldError}</p>}
+        {fieldError && <p id="profile-name-error" role="alert" className={`mt-2 ${alertClass}`}>{fieldError}</p>}
       </div>
 
       {saveState.status === "save-error" && (
-        <p role="alert" className={alertClass}>이름을 저장하지 못했어요. 다시 시도해 주세요.</p>
+        <p role="alert" className={alertClass}>닉네임을 저장하지 못했어요. 다시 시도해 주세요.</p>
       )}
       {confirmationFailed && (
         <p role="alert" className={alertClass}>설정 상태를 확인하지 못했어요. 다시 시도해 주세요.</p>
@@ -129,26 +131,30 @@ function ProfileNameForm({
       <span role="status" className="sr-only">
         {saving ? "저장 중" : confirming ? "설정 상태 확인 중" : ""}
       </span>
-      {confirmationFailed || confirming ? (
-        <Button
-          type="button"
-          size="lg"
-          className={fullWidthButtonClass}
-          disabled={confirming || loggingOut}
-          onClick={() => void runOperation(checkCompletion)}
-        >
-          {confirming ? "설정 상태 확인 중" : "다시 시도"}
-        </Button>
-      ) : (
-        <Button
-          type="submit"
-          size="lg"
-          className={fullWidthButtonClass}
-          disabled={!trimmedName || saving || loggingOut}
-        >
-          {saving ? "저장 중" : "시작하기"}
-        </Button>
-      )}
+      <div className="space-y-2">
+        {confirmationFailed || confirming ? (
+          <Button
+            type="button"
+            size="lg"
+            className={fullWidthButtonClass}
+            disabled={confirming || loggingOut}
+            onClick={() => void runOperation(checkCompletion)}
+          >
+            {confirming ? "설정 상태 확인 중" : "다시 시도"}
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            size="lg"
+            className={fullWidthButtonClass}
+            disabled={!trimmedName || saving || loggingOut}
+          >
+            <Check aria-hidden="true" />
+            {saving ? "저장 중" : "닉네임 설정 완료"}
+          </Button>
+        )}
+        {logoutAction}
+      </div>
     </form>
   );
 }
@@ -171,55 +177,51 @@ export function ProfileSetupScreen({ model }: { model: ProfileSetupModel }) {
     }
   }
 
-  const loading = model.status === "loading";
+  const logoutAction = (
+    <>
+      {logoutError && (
+        <p role="alert" className={alertClass}>로그아웃하지 못했어요. 다시 시도해 주세요.</p>
+      )}
+      <Button
+        type="button"
+        variant="ghost"
+        className="w-full text-muted-foreground motion-reduce:transition-none"
+        disabled={loggingOut || formBusy}
+        onClick={() => void logout()}
+      >
+        <LogOut aria-hidden="true" />
+        {loggingOut ? "로그아웃 중" : "로그아웃"}
+      </Button>
+    </>
+  );
+
   return (
-    <main lang="ko" className="flex min-h-svh items-center justify-center bg-background px-4 py-6 sm:py-10">
-      {loading ? (
+    <main lang="ko" className="flex min-h-dvh items-center justify-center bg-[hsl(var(--muted)/0.4)] px-4 py-8">
+      {model.status === "loading" ? (
         <p role="status" className="text-base font-semibold text-foreground/80">불러오는 중</p>
       ) : (
-        <Card className="w-full max-w-md shadow-[var(--shadow-card)]">
-          <CardContent className="p-0">
-            <header className="rounded-t-lg border-b bg-background/60 px-6 pt-7 pb-6 break-keep sm:px-9 sm:pt-8 sm:pb-7">
-              <p lang="en" className="mb-4 text-lg leading-6 font-extrabold tracking-tight text-accent-foreground">
-                LuckyDrop
-              </p>
-              <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-foreground sm:text-[1.75rem]">
-                럭키드롭에 오신 것을 환영해요!
-              </h1>
-              <p className="mt-2 text-base leading-relaxed text-foreground/80">
-                럭키드롭에서 사용할 이름을 설정해 주세요.
-              </p>
-            </header>
-            <div className="px-6 pt-6 pb-4 sm:px-9 sm:pt-7 sm:pb-5">
-              {model.status === "error" ? (
-                <div className="grid gap-5">
-                  <p role="alert" className={alertClass}>사용자 정보를 불러오지 못했어요.</p>
-                  <Button size="lg" className={fullWidthButtonClass} disabled={loggingOut} onClick={model.retry}>
-                    다시 시도
-                  </Button>
-                </div>
-              ) : (
-                <ProfileNameForm
-                  {...model}
-                  loggingOut={loggingOut}
-                  onBusyChange={setFormBusy}
-                />
-              )}
-              {logoutError && (
-                <p role="alert" className={`mt-4 ${alertClass}`}>로그아웃하지 못했어요. 다시 시도해 주세요.</p>
-              )}
-              <div className="mt-2 flex justify-end">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="h-auto min-h-11 whitespace-normal px-3 py-2 leading-5 font-semibold text-foreground/80 hover:bg-background hover:text-foreground focus-visible:ring-accent-foreground ring-offset-card motion-reduce:transition-none"
-                  disabled={loggingOut || formBusy}
-                  onClick={() => void logout()}
-                >
-                  {loggingOut ? "로그아웃 중" : "로그아웃"}
+        <Card className="w-full max-w-sm shadow-[0_1px_2px_0_#fff]">
+          <CardHeader className="space-y-0 gap-[22px] px-6 pb-6 pt-8 sm:px-8">
+            <p className="text-center text-lg font-bold text-foreground">🎯 LuckyDrop</p>
+            <h1 className="text-center text-2xl font-semibold tracking-tight">닉네임 설정</h1>
+          </CardHeader>
+          <CardContent className="px-6 pb-6 sm:px-8 sm:pb-8">
+            {model.status === "error" ? (
+              <div className="grid gap-2">
+                <p role="alert" className={alertClass}>사용자 정보를 불러오지 못했어요.</p>
+                <Button size="lg" className={fullWidthButtonClass} disabled={loggingOut} onClick={model.retry}>
+                  다시 시도
                 </Button>
+                {logoutAction}
               </div>
-            </div>
+            ) : (
+              <ProfileNameForm
+                {...model}
+                loggingOut={loggingOut}
+                onBusyChange={setFormBusy}
+                logoutAction={logoutAction}
+              />
+            )}
           </CardContent>
         </Card>
       )}
