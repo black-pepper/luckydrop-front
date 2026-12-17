@@ -237,13 +237,13 @@ it("shares the confirmed profile with account settings and stores the updated na
     .mockResolvedValueOnce(success(profile("수정한 이름", true)));
   vi.stubGlobal("fetch", fetch);
   open("/manage/settings");
-  expect(await screen.findByRole("textbox", { name: "이름" })).toHaveValue("기존 이름");
+  expect(await screen.findByRole("textbox", { name: "닉네임" })).toHaveValue("기존 이름");
   expect(fetch).toHaveBeenCalledTimes(1);
-  fireEvent.change(screen.getByRole("textbox", { name: "이름" }), { target: { value: "수정한 이름" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "닉네임" }), { target: { value: "수정한 이름" } });
   fireEvent.click(button("변경"));
   expect(await screen.findByText("이름이 변경되었습니다.")).toBeVisible();
   expect(button("변경")).toBeDisabled();
-  expect(screen.getByRole("textbox", { name: "이름" })).toHaveValue("수정한 이름");
+  expect(screen.getByRole("textbox", { name: "닉네임" })).toHaveValue("수정한 이름");
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 

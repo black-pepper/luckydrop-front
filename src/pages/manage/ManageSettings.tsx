@@ -112,7 +112,7 @@ const ManageSettings: React.FC = () => {
               {/* 이름 수정 */}
               <div className="space-y-2">
                 <Label htmlFor="name" className="text-sm font-medium">
-                  이름
+                  닉네임
                 </Label>
                 <div className="flex gap-2">
                   <Input
