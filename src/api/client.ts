@@ -162,9 +162,12 @@ export function getResults(params: DrawParticipantParams, signal?: AbortSignal) 
   return getDrawData<DrawResultResponse[]>("results", params, signal);
 }
 
-export async function authRequest<T>(url: string, options?: RequestInit): Promise<T> {
+export async function authRequest<T>(url: string, options?: RequestInit, expectedUserId?: string): Promise<T> {
   const { data } = await supabase.auth.getSession();
   options?.signal?.throwIfAborted();
+  if (expectedUserId !== undefined && data.session?.user.id !== expectedUserId) {
+    throw new DOMException("The authenticated account changed.", "AbortError");
+  }
   const token = data.session?.access_token;
 
   const res = await fetch(`${API_BASE_URL}${url}`, {
@@ -254,21 +257,36 @@ export async function deleteManageContent(
 
 // ── User API ────────────────────────────────────────────────────────────────
 
-export async function getCurrentUser(): Promise<UserInfo> {
-  return authRequest<UserInfo>("/user");
+type UserRequestScope = { userId: string; signal: AbortSignal };
+
+export function isUserInfo(value: unknown): value is UserInfo {
+  if (typeof value !== "object" || value === null) return false;
+  const user = value as Partial<UserInfo>;
+  return typeof user.profileCompleted === "boolean"
+    && (typeof user.name === "string" || user.name === null)
+    && (user.createdAt === undefined || typeof user.createdAt === "string");
 }
 
-export async function updateCurrentUser(payload: { name: string }): Promise<UserInfo> {
+export async function getCurrentUser({ userId, signal }: UserRequestScope): Promise<UserInfo> {
+  const user = await authRequest<UserInfo>("/user", { signal, cache: "no-store" }, userId);
+  signal.throwIfAborted();
+  if (!isUserInfo(user)) throw new Error("Unexpected current user response.");
+  return user;
+}
+
+export async function updateCurrentUser(payload: { name: string }, { userId, signal }: UserRequestScope): Promise<UserInfo> {
   return authRequest<UserInfo>("/user", {
     method: "PUT",
     body: JSON.stringify(payload),
-  });
+    signal,
+  }, userId);
 }
 
-export async function withdrawUser(): Promise<void> {
+export async function withdrawUser({ userId, signal }: UserRequestScope): Promise<void> {
   return authRequest<void>("/user", {
     method: "DELETE",
-  });
+    signal,
+  }, userId);
 }
 
 // ── My Participation History API ───────────────────────────────────────────
