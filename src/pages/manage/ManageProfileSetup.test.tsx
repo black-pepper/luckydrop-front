@@ -241,7 +241,7 @@ it("shares the confirmed profile with account settings and stores the updated na
   expect(fetch).toHaveBeenCalledTimes(1);
   fireEvent.change(screen.getByRole("textbox", { name: "닉네임" }), { target: { value: "수정한 이름" } });
   fireEvent.click(button("변경"));
-  expect(await screen.findByText("이름이 변경되었습니다.")).toBeVisible();
+  expect(await screen.findByText("닉네임이 변경되었습니다.")).toBeVisible();
   expect(button("변경")).toBeDisabled();
   expect(screen.getByRole("textbox", { name: "닉네임" })).toHaveValue("수정한 이름");
   expect(fetch).toHaveBeenCalledTimes(2);
