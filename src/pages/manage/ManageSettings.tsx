@@ -45,7 +45,7 @@ const ManageSettings: React.FC = () => {
   // 이름 변경 처리
   const handleUpdateName = async () => {
     if (!name.trim()) {
-      toast.error("이름을 입력해주세요.");
+      toast.error("닉네임을 입력해주세요.");
       return;
     }
     
@@ -54,11 +54,11 @@ const ManageSettings: React.FC = () => {
       const updatedUser = await confirmProfile(await saveName(name.trim()));
       if (!updatedUser) throw new Error("The updated user profile could not be confirmed.");
       setName(updatedUser.name ?? "");
-      toast.success("이름이 변경되었습니다.");
+      toast.success("닉네임이 변경되었습니다.");
     } catch (error) {
       if (account.signal.aborted) return;
       console.error("Failed to update name:", error);
-      toast.error("이름 변경에 실패했습니다.");
+      toast.error("닉네임 변경에 실패했습니다.");
     } finally {
       setIsUpdating(false);
     }
@@ -119,7 +119,7 @@ const ManageSettings: React.FC = () => {
                     id="name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="이름을 입력하세요"
+                    placeholder="닉네임을 입력하세요"
                     className="flex-1"
                     disabled={isUpdating}
                   />
