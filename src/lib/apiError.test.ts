@@ -11,12 +11,8 @@ it("uses the fallback for non-API errors and preserves server messages for API e
   }), "다시 시도")).toBe("제목을 확인해 주세요. 설명을 확인해 주세요. 12초 후 다시 시도해 주세요.");
 });
 
-it("uses the formal retry suffix for management API errors", () => {
-  expect(getManageApiErrorMessage(new ApiError(429, "제한됨", 12), "")).toBe("제한됨 12초 후 다시 시도해 주십시오.");
-});
-
 it("preserves management-specific authentication and access messages", () => {
-  expect(getManageApiErrorMessage(new ApiError(401, "서버 오류", 12), "")).toBe("로그인 세션을 확인한 뒤 다시 시도해 주십시오.");
+  expect(getManageApiErrorMessage(new ApiError(401, "서버 오류", 12), "")).toBe("로그인 세션을 확인한 뒤 다시 시도해 주세요.");
   for (const status of [403, 404]) {
     expect(getManageApiErrorMessage(new ApiError(status, "서버 오류"), "")).toBe("이 항목을 찾을 수 없거나 접근 권한이 없습니다.");
   }

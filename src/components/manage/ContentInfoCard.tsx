@@ -45,8 +45,8 @@ export function ContentInfoCard({ content, onUpdated }: {
     const startAt = dateTimeInputValue(form.startAt, content.startAt);
     const endAt = dateTimeInputValue(form.endAt, content.endAt);
     const validation: Record<string, string> = {};
-    if (!form.title.trim()) validation.title = "콘텐츠 이름을 입력해 주십시오.";
-    if (isInvalidPeriod(startAt, endAt)) validation.endAt = "시작일보다 늦은 종료일을 입력해 주십시오.";
+    if (!form.title.trim()) validation.title = "콘텐츠 이름을 입력해 주세요.";
+    if (isInvalidPeriod(startAt, endAt)) validation.endAt = "시작일보다 늦은 종료일을 입력해 주세요.";
     setFields(validation);
     setError("");
     if (Object.keys(validation).length) return;

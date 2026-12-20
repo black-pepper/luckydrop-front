@@ -84,11 +84,11 @@ const CreateContent = () => {
     if (pending.current || recovery) return;
 
     const errors: Record<string, string> = {};
-    if (!title.trim()) errors.title = "콘텐츠 이름을 입력해 주십시오.";
+    if (!title.trim()) errors.title = "콘텐츠 이름을 입력해 주세요.";
     const start = dateTimeInputValue(startAt);
     const end = dateTimeInputValue(endAt);
     if (isInvalidPeriod(start, end)) {
-      errors.endAt = "시작일보다 늦은 종료일을 입력해 주십시오.";
+      errors.endAt = "시작일보다 늦은 종료일을 입력해 주세요.";
     }
 
     setSubmitError(null);
@@ -180,7 +180,7 @@ const CreateContent = () => {
                   aria-invalid={Boolean(validationErrors.title)}
                   value={title}
                   onChange={(event) => { setTitle(event.target.value); clearFieldErrors("title"); }}
-                  placeholder="콘텐츠 이름을 입력해 주십시오"
+                  placeholder="콘텐츠 이름을 입력해 주세요"
                   className={validationErrors.title ? "border-destructive focus-visible:ring-destructive" : ""}
                 />
                 {validationErrors.title && <p role="alert" className="text-sm text-destructive">{validationErrors.title}</p>}
@@ -193,9 +193,9 @@ const CreateContent = () => {
                   aria-describedby={isMessage ? "create-question-help" : undefined}
                   value={description}
                   onChange={(event) => { setDescription(event.target.value); clearFieldErrors("description"); }}
-                  placeholder={isMessage ? "참여자에게 묻고 싶은 질문을 입력해 주십시오" : "간단한 설명을 입력해 주십시오"}
+                  placeholder={isMessage ? "참여자에게 묻고 싶은 질문을 입력해 주세요" : "간단한 설명을 입력해 주세요"}
                 />
-                {isMessage && <p id="create-question-help" className="text-xs text-muted-foreground">참여자에게 보여줄 질문을 입력해 주십시오.</p>}
+                {isMessage && <p id="create-question-help" className="text-xs text-muted-foreground">참여자에게 보여줄 질문을 입력해 주세요.</p>}
                 {validationErrors.description && <p role="alert" className="text-sm text-destructive">{validationErrors.description}</p>}
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -235,10 +235,10 @@ const CreateContent = () => {
         {recovery && (
           <div className="space-y-2 py-3 text-sm">
             <p>{recovery.candidates === null
-              ? "목록을 갱신하지 못했습니다. 내 콘텐츠에서 생성 여부를 확인해 주십시오."
+              ? "목록을 갱신하지 못했습니다. 내 콘텐츠에서 생성 여부를 확인해 주세요."
               : recovery.candidates.length
-                ? "최근 생성된 동일한 내용의 이벤트가 있습니다. 상세에서 확인해 주십시오."
-                : "갱신된 목록에서 최근 생성된 동일한 이벤트를 찾지 못했습니다. 내 콘텐츠에서 다시 확인해 주십시오."}</p>
+                ? "최근 생성된 동일한 내용의 이벤트가 있습니다. 상세에서 확인해 주세요."
+                : "갱신된 목록에서 최근 생성된 동일한 이벤트를 찾지 못했습니다. 내 콘텐츠에서 다시 확인해 주세요."}</p>
             {recovery.candidates?.map((item) => (
               <Link className="block underline" key={item.code} to={`/manage/${encodeURIComponent(item.code)}`}>
                 {item.title} ({item.code})

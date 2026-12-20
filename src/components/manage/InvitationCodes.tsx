@@ -22,10 +22,10 @@ function validateCode(
   const name = singleUse && !original ? form.name.trim() : form.name;
   const count = parseNonNegativeInteger(form.allowedDrawCount);
   const expiresAt = dateTimeInputValue(form.expiresAt, original?.expiresAt);
-  if (!original && (!code.trim() || code.length > 100)) errors.code = "코드를 1~100자로 입력해 주십시오.";
-  if (!name.trim()) errors.name = "이름을 입력해 주십시오.";
+  if (!original && (!code.trim() || code.length > 100)) errors.code = "코드를 1~100자로 입력해 주세요.";
+  if (!name.trim()) errors.name = "이름을 입력해 주세요.";
   if (!singleUse) {
-    if (count.kind === "empty") errors.allowedDrawCount = "허용 횟수를 입력해 주십시오.";
+    if (count.kind === "empty") errors.allowedDrawCount = "허용 횟수를 입력해 주세요.";
     if (count.kind === "invalid" || (count.kind === "valid" && count.value > 2_147_483_647)) {
       errors.allowedDrawCount = "허용 횟수는 0 이상의 정수여야 합니다.";
     }
@@ -125,7 +125,7 @@ export function InvitationCodes({ contentCode, type, active = true }: {
         }
         const reason = getManageApiErrorMessage(error, "");
         setFeedback({
-          error: ["추첨 코드 요청 결과를 확인하지 못했습니다.", reason, "추첨 코드 목록에서 반영 여부를 확인해 주십시오."]
+          error: ["추첨 코드 요청 결과를 확인하지 못했습니다.", reason, "추첨 코드 목록에서 반영 여부를 확인해 주세요."]
             .filter(Boolean).join(" "),
         });
       }
@@ -233,7 +233,7 @@ export function InvitationCodes({ contentCode, type, active = true }: {
           setFeedback({});
           setCopied(row.id);
         } catch {
-          setFeedback({ error: "링크를 복사하지 못했습니다." });
+          setFeedback({ error: "참여 링크를 복사하지 못했습니다." });
         }
       }}
       addForm={add && (

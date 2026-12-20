@@ -61,7 +61,7 @@ const InquiriesList: React.FC = () => {
           </div>
           <p className="text-base font-medium">아직 작성한 문의가 없습니다.</p>
           <p className="text-sm text-muted-foreground">
-            궁금한 점이 있다면 언제든 문의를 남겨 주십시오.
+            궁금한 점이 있다면 언제든 문의를 남겨 주세요.
           </p>
           <Link to="/manage/inquiries/new" className="mt-2">
             <Button>문의 작성하기</Button>

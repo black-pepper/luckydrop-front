@@ -164,7 +164,7 @@ export function MessageManagement({ content, onUpdated }: {
       if (mounted.current && (kind !== "detail" || version === detailVersion.current)) {
         setActionError({
           action: kind,
-          message: uncertain ? `${message} 갱신된 뽑은 메시지에서 결과를 확인해 주십시오.` : message,
+          message: uncertain ? `${message} 갱신된 뽑은 메시지에서 결과를 확인해 주세요.` : message,
         });
       }
       shouldRefresh ||= error instanceof ApiError && error.status === 404;
@@ -219,7 +219,7 @@ export function MessageManagement({ content, onUpdated }: {
       />
       {copyError && (
         <p role="status" className="mb-3 text-sm">
-          참여 링크를 선택해서 직접 복사해 주십시오.
+          참여 링크를 선택해서 직접 복사해 주세요.
         </p>
       )}
       <Tabs value={tab} onValueChange={changeTab}>

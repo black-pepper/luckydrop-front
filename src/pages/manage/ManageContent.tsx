@@ -115,14 +115,14 @@ const getNonNegativeIntegerError = (value: string, emptyMessage: string, invalid
 
 function validateRewardForm(form: RewardFormState, mode: DrawMode): Record<string, string> {
   const errors: Record<string, string> = {};
-  if (!form.name.trim()) errors.name = "보상 이름을 입력해 주십시오.";
+  if (!form.name.trim()) errors.name = "보상 이름을 입력해 주세요.";
   if (mode === "WEIGHTED") {
-    const weightError = getPositiveIntegerError(form.weight, "가중치를 입력해 주십시오.", "가중치는 1 이상의 숫자여야 합니다.");
+    const weightError = getPositiveIntegerError(form.weight, "가중치를 입력해 주세요.", "가중치는 1 이상의 숫자여야 합니다.");
     if (weightError) errors.weight = weightError;
-    const stockError = getNonNegativeIntegerError(form.stock, "수량을 입력해 주십시오.", "수량은 0 이상의 숫자여야 합니다.");
+    const stockError = getNonNegativeIntegerError(form.stock, "수량을 입력해 주세요.", "수량은 0 이상의 숫자여야 합니다.");
     if (!form.unlimited && stockError) errors.stock = stockError;
   } else {
-    const countError = getNonNegativeIntegerError(form.poolCount, "개수를 입력해 주십시오.", "개수는 0 이상의 숫자여야 합니다.");
+    const countError = getNonNegativeIntegerError(form.poolCount, "개수를 입력해 주세요.", "개수는 0 이상의 숫자여야 합니다.");
     if (countError) errors.poolCount = countError;
   }
   return errors;
@@ -256,7 +256,7 @@ const RewardFormCard: React.FC<{
           </div>
           <Input
             className="flex-1"
-            placeholder="이미지 URL을 입력해 주십시오"
+            placeholder="이미지 URL을 입력해 주세요"
             aria-invalid={Boolean(fieldErrors.imageUrl)}
             value={form.imageUrl}
             onChange={(e) => onChange({ ...form, imageUrl: e.target.value })}

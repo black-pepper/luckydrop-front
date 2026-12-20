@@ -41,7 +41,7 @@ it("keeps the shared form values when the type changes and lets the host omit th
   expect(screen.queryByRole("button", { name: "퀴즈" })).toBeNull();
 
   submit();
-  expect(screen.getByRole("alert")).toHaveTextContent("콘텐츠 이름을 입력해 주십시오.");
+  expect(screen.getByRole("alert")).toHaveTextContent("콘텐츠 이름을 입력해 주세요.");
   fill("콘텐츠 이름 (필수)", "테스트");
   fill("설명 (선택)", "  ");
   fill("시작일 (선택)", "2027-01-01T08:00");
@@ -64,7 +64,7 @@ it.each(["2027-01-02T08:00", "2027-01-01T08:00"])("blocks an end date equal to o
   fill("시작일 (선택)", "2027-01-02T08:00");
   fill("종료일 (선택)", end);
   submit();
-  expect(screen.getByRole("alert")).toHaveTextContent("시작일보다 늦은 종료일을 입력해 주십시오.");
+  expect(screen.getByRole("alert")).toHaveTextContent("시작일보다 늦은 종료일을 입력해 주세요.");
   expect(fetch).not.toHaveBeenCalled();
 });
 
