@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import ManageLayout from "@/components/manage/ManageLayout";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,8 @@ import { ChevronLeft, Info } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import type { InquiryType } from "@/api/types";
 import { inquiryTypeLabel } from "@/data/inquiriesMockData";
+import { createManageInquiry } from "@/api/client";
+import { getManageApiErrorMessage, isUncertainWrite } from "@/lib/apiError";
 
 const InquiryNew: React.FC = () => {
   const navigate = useNavigate();
@@ -24,9 +26,13 @@ const InquiryNew: React.FC = () => {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [errors, setErrors] = useState<{ title?: string; content?: string }>({});
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const [submitError, setSubmitError] = useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
 
     const next: { title?: string; content?: string } = {};
     if (!title.trim()) next.title = "제목을 입력해 주세요.";
@@ -35,11 +41,21 @@ const InquiryNew: React.FC = () => {
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
-    toast({
-      title: "문의가 등록되었습니다.",
-      description: "운영자가 확인 후 답변을 등록해 드립니다.",
-    });
-    navigate("/manage/inquiries");
+    submittingRef.current = true;
+    setSubmitting(true);
+    setSubmitError("");
+    try {
+      await createManageInquiry({ type, title: title.trim(), content: content.trim() });
+      toast({ title: "문의를 등록했습니다." });
+      navigate("/manage/inquiries");
+    } catch (error) {
+      setSubmitError(isUncertainWrite(error)
+        ? "문의 등록 여부를 확인하지 못했습니다. 다시 제출하기 전에 ‘내 문의’에서 확인해 주세요."
+        : getManageApiErrorMessage(error, "문의를 등록하지 못했습니다. 다시 시도해 주세요."));
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -66,7 +82,7 @@ const InquiryNew: React.FC = () => {
             <div className="space-y-1">
               <p>문의 내용은 운영자가 확인 후 답변드립니다.</p>
               <p className="text-muted-foreground">
-                답변이 등록되면 이 화면에서 확인할 수 있습니다.
+                답변이 등록되면 내 문의에서 확인할 수 있습니다.
               </p>
             </div>
           </div>
@@ -127,6 +143,7 @@ const InquiryNew: React.FC = () => {
               )}
             </div>
 
+            {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
             <div className="flex justify-end gap-2 pt-2">
               <Button
                 type="button"
@@ -135,7 +152,7 @@ const InquiryNew: React.FC = () => {
               >
                 취소
               </Button>
-              <Button type="submit">등록하기</Button>
+              <Button type="submit" disabled={submitting}>{submitting ? "등록 중" : "등록하기"}</Button>
             </div>
           </form>
         </CardContent>
