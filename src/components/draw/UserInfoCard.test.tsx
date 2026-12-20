@@ -25,7 +25,7 @@ describe("UserInfoCard", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "아직 시작되지 않았습니다" })).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "종료되었습니다." })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "아직 시작되지 않았어요" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "종료됐어요" })).not.toBeInTheDocument();
   });
 });

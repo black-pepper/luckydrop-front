@@ -174,7 +174,7 @@ const InquiryDetail: React.FC = () => {
             </div>
             <p className="text-sm font-medium mb-1">아직 처리 중인 문의입니다</p>
             <p className="text-xs text-muted-foreground">
-              운영팀이 내용을 확인하고 있어요. 조금만 기다려주세요.
+              운영팀이 내용을 확인하고 있습니다. 조금만 기다려 주세요.
             </p>
           </CardContent>
         </Card>

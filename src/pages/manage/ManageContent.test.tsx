@@ -260,7 +260,7 @@ it.each([
   expect(screen.getByRole("cell", { name: "EXISTING" })).toBeVisible();
 
   await act(async () => reloaded.resolve(reloadFails ? listFailure() : success([])));
-  if (confirmed) expect(screen.getByRole("status")).toHaveTextContent("추첨 코드를 삭제했어요.");
+  if (confirmed) expect(screen.getByRole("status")).toHaveTextContent("추첨 코드를 삭제했습니다.");
   else expect(screen.getByText(/반영 여부를 확인해 주세요/)).toBeVisible();
   if (reloadFails) {
     expect(screen.getByText(/서버 목록 조회 실패/)).toBeVisible();

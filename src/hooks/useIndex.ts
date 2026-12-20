@@ -48,7 +48,7 @@ export function useIndex(contentCode: string) {
     setCooldownUntil(nextCooldownUntil);
     setCooldownRemainingSeconds(cooldownSeconds);
     toast({
-      description: `${cooldownSeconds}초 후 다시 시도해주세요.`,
+      description: `${cooldownSeconds}초 후 다시 시도해 주세요.`,
       variant: "destructive",
     });
   }, []);
@@ -117,7 +117,7 @@ export function useIndex(contentCode: string) {
         }
 
         setContentLoadState("error");
-        setContentLoadError(getErrorMessage(error, "콘텐츠 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."));
+        setContentLoadError(getErrorMessage(error, "콘텐츠 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."));
       });
 
     return () => {
@@ -151,7 +151,7 @@ export function useIndex(contentCode: string) {
     } catch (error) {
       if (controller.signal.aborted) return;
       const rateLimited = handleRateLimitError(error);
-      setHistoryError(rateLimited ? RATE_LIMIT_MESSAGE : getErrorMessage(error, "결과를 불러오지 못했습니다."));
+      setHistoryError(rateLimited ? RATE_LIMIT_MESSAGE : getErrorMessage(error, "결과를 불러오지 못했어요."));
     } finally {
       if (!controller.signal.aborted) setHistoryLoading(false);
     }
@@ -161,7 +161,7 @@ export function useIndex(contentCode: string) {
     if (isCoolingDown || verifyingRef.current) return;
     setError(null);
     if (!contentCode) {
-      setError("콘텐츠 정보가 없습니다. 올바른 참여 링크로 접속해 주세요.");
+      setError("콘텐츠 정보가 없어요. 올바른 참여 링크로 접속해 주세요.");
       return;
     }
     verifyingRef.current = true;
@@ -170,7 +170,7 @@ export function useIndex(contentCode: string) {
     try {
       const response = await verifyInvitation(contentCode, inputCode, { includeAuth: true });
       if (response.type !== "DRAW") {
-        setError("추첨 코드 정보를 확인하지 못했습니다.");
+        setError("추첨 코드 정보를 확인하지 못했어요.");
         return;
       }
       const data = response.detail;
@@ -212,7 +212,7 @@ export function useIndex(contentCode: string) {
       setState("result");
     } catch (error) {
       if (!handleRateLimitError(error)) {
-        setError(getErrorMessage(error, "뽑기 처리 중 오류가 발생했습니다"));
+        setError(getErrorMessage(error, "뽑기 처리 중 오류가 발생했어요"));
       }
       setState("user");
     } finally {
