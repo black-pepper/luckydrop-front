@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import ManageLayout from "@/components/manage/ManageLayout";
 import { Button } from "@/components/ui/button";
@@ -19,16 +19,24 @@ import type { InquiryType } from "@/api/types";
 import { inquiryTypeLabel } from "@/data/inquiriesMockData";
 import { createManageInquiry } from "@/api/client";
 import { getManageApiErrorMessage, isUncertainWrite } from "@/lib/apiError";
+import { useManageProfile } from "@/hooks/useManageProfile";
 
 const InquiryNew: React.FC = () => {
   const navigate = useNavigate();
+  const { account } = useManageProfile();
   const [type, setType] = useState<InquiryType>("GENERAL");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [errors, setErrors] = useState<{ title?: string; content?: string }>({});
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const mountedRef = useRef(false);
   const [submitError, setSubmitError] = useState("");
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,29 +53,43 @@ const InquiryNew: React.FC = () => {
     setSubmitting(true);
     setSubmitError("");
     try {
-      await createManageInquiry({ type, title: title.trim(), content: content.trim() });
+      await createManageInquiry({ type, title: title.trim(), content: content.trim() }, account);
+      account.signal.throwIfAborted();
+      if (!mountedRef.current) return;
       toast({ title: "문의를 등록했습니다." });
       navigate("/manage/inquiries");
     } catch (error) {
+      if (account.signal.aborted || !mountedRef.current) return;
+      if (error instanceof DOMException && error.name === "AbortError") {
+        setSubmitError("로그인 세션을 확인한 뒤 다시 시도해 주세요.");
+        return;
+      }
       setSubmitError(isUncertainWrite(error)
         ? "문의 등록 여부를 확인하지 못했습니다. 다시 제출하기 전에 ‘내 문의’에서 확인해 주세요."
         : getManageApiErrorMessage(error, "문의를 등록하지 못했습니다. 다시 시도해 주세요."));
     } finally {
       submittingRef.current = false;
-      setSubmitting(false);
+      if (!account.signal.aborted && mountedRef.current) setSubmitting(false);
     }
   };
 
   return (
     <ManageLayout>
       <div className="mb-5">
-        <Link
-          to="/manage/inquiries"
-          className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          내 문의로
-        </Link>
+        {submitting ? (
+          <span aria-disabled="true" className="inline-flex items-center text-sm text-muted-foreground">
+            <ChevronLeft className="h-4 w-4" />
+            내 문의로
+          </span>
+        ) : (
+          <Link
+            to="/manage/inquiries"
+            className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            내 문의로
+          </Link>
+        )}
       </div>
 
       <h1 className="text-2xl font-bold text-foreground mb-1">문의 작성</h1>
@@ -80,9 +102,9 @@ const InquiryNew: React.FC = () => {
           <div className="flex items-start gap-3 rounded-md bg-primary/5 border border-primary/15 p-3 text-sm">
             <Info className="h-4 w-4 mt-0.5 text-primary shrink-0" />
             <div className="space-y-1">
-              <p>문의 내용은 운영자가 확인 후 답변드립니다.</p>
+              <p>운영자가 문의 내용을 확인한 후 답변드립니다.</p>
               <p className="text-muted-foreground">
-                답변이 등록되면 내 문의에서 확인할 수 있습니다.
+                답변이 등록되면 ‘내 문의’에서 확인할 수 있습니다.
               </p>
             </div>
           </div>
@@ -90,7 +112,7 @@ const InquiryNew: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-2">
               <Label htmlFor="type">문의 유형</Label>
-              <Select value={type} onValueChange={(v) => setType(v as InquiryType)}>
+              <Select disabled={submitting} value={type} onValueChange={(v) => setType(v as InquiryType)}>
                 <SelectTrigger id="type">
                   <SelectValue />
                 </SelectTrigger>
@@ -110,6 +132,7 @@ const InquiryNew: React.FC = () => {
               </Label>
               <Input
                 id="title"
+                disabled={submitting}
                 value={title}
                 onChange={(e) => {
                   setTitle(e.target.value);
@@ -129,6 +152,7 @@ const InquiryNew: React.FC = () => {
               </Label>
               <Textarea
                 id="content"
+                disabled={submitting}
                 value={content}
                 onChange={(e) => {
                   setContent(e.target.value);
@@ -148,6 +172,7 @@ const InquiryNew: React.FC = () => {
               <Button
                 type="button"
                 variant="outline"
+                disabled={submitting}
                 onClick={() => navigate("/manage/inquiries")}
               >
                 취소

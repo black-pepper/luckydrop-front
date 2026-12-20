@@ -129,15 +129,22 @@ it("scopes reward and delivery management to encoded content paths and preserves
 it("keeps public inquiry anonymous and authenticates organizer reads and writes", async () => {
   const { createInquiry, createManageInquiry, getUserInquiries, getUserInquiry } = await import("./client");
   const fetch = vi.fn(async (..._args: [string, RequestInit]) => ok([]));
-  vi.stubGlobal("fetch", fetch);
   const payload = { type: "GENERAL" as const, title: "제목", content: "내용" };
+  const account = { userId: "user-a", signal: new AbortController().signal };
+  vi.stubGlobal("fetch", fetch);
   auth.getSession.mockResolvedValue({ data: { session: null } });
+
   await createInquiry(payload);
+
   expect(new Headers(fetch.mock.calls[0][1].headers).has("Authorization")).toBe(false);
-  auth.getSession.mockResolvedValue({ data: { session: { access_token: "fixture" } } });
-  await createManageInquiry(payload);
+  auth.getSession.mockResolvedValue({ data: { session: { user: { id: "user-a" }, access_token: "fixture" } } });
+  await createInquiry(payload);
+  await createManageInquiry(payload, account);
   await getUserInquiries();
   await getUserInquiry(17);
-  expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/inquiries", "/inquiries", "/user/inquiries", "/user/inquiries/17"]);
-  for (const [, options] of fetch.mock.calls.slice(1)) expect(new Headers(options.headers).get("Authorization")).toBe("Bearer fixture");
+
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/inquiries", "/inquiries", "/inquiries", "/user/inquiries", "/user/inquiries/17"]);
+  for (const [, options] of fetch.mock.calls.slice(1)) {
+    expect(new Headers(options.headers).get("Authorization")).toBe("Bearer fixture");
+  }
 });
