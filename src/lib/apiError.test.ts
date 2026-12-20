@@ -8,7 +8,11 @@ it("uses the fallback for non-API errors and preserves server messages for API e
   expect(getApiErrorMessage(new ApiError(429, "서버 오류", 12, undefined, {
     title: "제목을 확인해 주세요.",
     description: "설명을 확인해 주세요.",
-  }), "다시 시도")).toBe("제목을 확인해 주세요. 설명을 확인해 주세요. 12초 후 다시 시도해 주십시오.");
+  }), "다시 시도")).toBe("제목을 확인해 주세요. 설명을 확인해 주세요. 12초 후 다시 시도해 주세요.");
+});
+
+it("uses the formal retry suffix for management API errors", () => {
+  expect(getManageApiErrorMessage(new ApiError(429, "제한됨", 12), "")).toBe("제한됨 12초 후 다시 시도해 주십시오.");
 });
 
 it("preserves management-specific authentication and access messages", () => {

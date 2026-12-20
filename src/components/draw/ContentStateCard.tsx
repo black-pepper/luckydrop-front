@@ -15,7 +15,7 @@ const ContentStateCard = ({ type, message, onHome }: ContentStateCardProps) => {
   const title = isLoading
     ? "이벤트를 불러오는 중..."
     : type === "notFound"
-      ? "존재하지 않는 이벤트입니다"
+      ? "존재하지 않는 이벤트예요"
       : "이벤트 정보를 불러오지 못했어요";
 
   const description = isLoading
