@@ -60,7 +60,7 @@ it.each(["DRAW", "MESSAGE"] as const)("keeps the %s code screen if verification 
   vi.stubGlobal("fetch", fetch);
   open(type === "DRAW" ? "/draw/A%2FB?code=Mix-01" : "/draw/A%2FB#code=Mix-01");
   await verify();
-  expect(await screen.findByText(type === "DRAW" ? "추첨 코드 정보를 확인하지 못했습니다." : /초대 코드를 확인하지 못했어요/)).toBeVisible();
+  expect(await screen.findByText(type === "DRAW" ? "추첨 코드 정보를 확인하지 못했어요." : /초대 코드를 확인하지 못했어요/)).toBeVisible();
   expect(screen.queryByRole("textbox", { name: "메시지 본문" })).toBeNull();
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([base, base + "/verify"]);
 });

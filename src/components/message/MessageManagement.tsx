@@ -92,7 +92,7 @@ export function MessageManagement({ content, onUpdated }: {
       setLoadError("");
     }).catch((error) => {
       if (mounted.current && readInFlight.current === request) {
-        setLoadError(getManageApiErrorMessage(error, "받은 메시지를 불러오지 못했어요."));
+        setLoadError(getManageApiErrorMessage(error, "받은 메시지를 불러오지 못했습니다."));
       }
     }).finally(() => {
       if (readInFlight.current === request) {
@@ -179,7 +179,7 @@ export function MessageManagement({ content, onUpdated }: {
 
   function handleDraw(event: MouseEvent<HTMLButtonElement>) {
     if (disabled || summary?.drawState !== "AVAILABLE" || event.detail > 1) return;
-    void handleAction("draw", async () => { await drawMessage(contentCode); }, "메시지를 뽑지 못했어요.");
+    void handleAction("draw", async () => { await drawMessage(contentCode); }, "메시지를 뽑지 못했습니다.");
   }
 
   function openDetail(item: ReceivedMessage, trigger: HTMLButtonElement) {
@@ -190,13 +190,13 @@ export function MessageManagement({ content, onUpdated }: {
         detailTrigger.current = trigger;
         setMessageDetail(detail);
       }
-    }, "메시지를 불러오지 못했어요.");
+    }, "메시지를 불러오지 못했습니다.");
   }
 
   const readFeedback = loadError && (
     <div className="space-y-2">
       <p role="alert" className="text-sm text-destructive">
-        {loadError} {snapshot && "마지막으로 불러온 정보를 표시하고 있어요."}
+        {loadError} {snapshot && "마지막으로 불러온 정보를 표시하고 있습니다."}
       </p>
       <Button variant="outline" size="sm" disabled={Boolean(action || loading)} onClick={refresh}>
         다시 불러오기
@@ -328,7 +328,7 @@ export function MessageManagement({ content, onUpdated }: {
                   key={item.messageId}
                   actions={!item.drawn && (
                     <DeleteMessage disabled={disabled} onConfirm={() => {
-                      void handleAction("delete", () => deleteMessage(contentCode, item.messageId), "메시지를 삭제하지 못했어요.");
+                      void handleAction("delete", () => deleteMessage(contentCode, item.messageId), "메시지를 삭제하지 못했습니다.");
                     }} />
                   )}
                 >

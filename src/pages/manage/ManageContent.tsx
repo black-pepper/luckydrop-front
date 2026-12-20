@@ -256,7 +256,7 @@ const RewardFormCard: React.FC<{
           </div>
           <Input
             className="flex-1"
-            placeholder="이미지 URL을 입력하세요"
+            placeholder="이미지 URL을 입력해 주십시오"
             aria-invalid={Boolean(fieldErrors.imageUrl)}
             value={form.imageUrl}
             onChange={(e) => onChange({ ...form, imageUrl: e.target.value })}

@@ -119,7 +119,7 @@ const ManageSettings: React.FC = () => {
                     id="name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="닉네임을 입력하세요"
+                    placeholder="닉네임을 입력해 주십시오"
                     className="flex-1"
                     disabled={isUpdating}
                   />

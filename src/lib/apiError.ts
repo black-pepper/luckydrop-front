@@ -4,13 +4,13 @@ import { getErrorMessage } from "@/lib/utils";
 export function getApiErrorMessage(error: unknown, fallback: string) {
   if (!(error instanceof ApiError)) return fallback;
   const message = Object.values(error.fieldErrors ?? {}).join(" ") || getErrorMessage(error, fallback);
-  return error.retryAfterSeconds ? `${message} ${error.retryAfterSeconds}초 후 다시 시도해 주세요.` : message;
+  return error.retryAfterSeconds ? `${message} ${error.retryAfterSeconds}초 후 다시 시도해 주십시오.` : message;
 }
 
 export function getManageApiErrorMessage(error: unknown, fallback: string) {
   if (error instanceof ApiError) {
-    if (error.status === 401) return "로그인 세션을 확인한 뒤 다시 시도해 주세요.";
-    if (error.status === 403 || error.status === 404) return "이 항목을 찾을 수 없거나 접근 권한이 없어요.";
+    if (error.status === 401) return "로그인 세션을 확인한 뒤 다시 시도해 주십시오.";
+    if (error.status === 403 || error.status === 404) return "이 항목을 찾을 수 없거나 접근 권한이 없습니다.";
   }
   return getApiErrorMessage(error, fallback);
 }

@@ -54,7 +54,7 @@ const ManageLogin: React.FC = () => {
         <CardContent className="p-8 space-y-6">
           <h1 className="text-2xl font-bold text-foreground">LuckyDrop</h1>
           <p className="text-muted-foreground text-sm leading-relaxed">
-            이벤트를 만들고 공유해보세요.<br />
+            이벤트를 만들고 공유해 보십시오.<br />
           </p>
 
           <Button

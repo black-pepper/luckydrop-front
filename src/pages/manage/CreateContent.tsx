@@ -180,7 +180,7 @@ const CreateContent = () => {
                   aria-invalid={Boolean(validationErrors.title)}
                   value={title}
                   onChange={(event) => { setTitle(event.target.value); clearFieldErrors("title"); }}
-                  placeholder="콘텐츠 이름을 입력하세요"
+                  placeholder="콘텐츠 이름을 입력해 주십시오"
                   className={validationErrors.title ? "border-destructive focus-visible:ring-destructive" : ""}
                 />
                 {validationErrors.title && <p role="alert" className="text-sm text-destructive">{validationErrors.title}</p>}
@@ -193,9 +193,9 @@ const CreateContent = () => {
                   aria-describedby={isMessage ? "create-question-help" : undefined}
                   value={description}
                   onChange={(event) => { setDescription(event.target.value); clearFieldErrors("description"); }}
-                  placeholder={isMessage ? "참여자에게 묻고 싶은 질문을 입력하세요" : "간단한 설명을 입력하세요"}
+                  placeholder={isMessage ? "참여자에게 묻고 싶은 질문을 입력해 주십시오" : "간단한 설명을 입력해 주십시오"}
                 />
-                {isMessage && <p id="create-question-help" className="text-xs text-muted-foreground">참여자에게 보여줄 질문을 입력하세요.</p>}
+                {isMessage && <p id="create-question-help" className="text-xs text-muted-foreground">참여자에게 보여줄 질문을 입력해 주십시오.</p>}
                 {validationErrors.description && <p role="alert" className="text-sm text-destructive">{validationErrors.description}</p>}
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
