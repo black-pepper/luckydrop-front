@@ -121,10 +121,11 @@ export interface ManageContentDeleteResponse {
   deleted: boolean;
 }
 
-// GET /user
+// GET /user and PUT /user
 export interface UserInfo {
-  name: string;
+  name: string | null;
   createdAt?: string; // ISO date-time
+  profileCompleted: boolean;
 }
 
 // Manage reward types
