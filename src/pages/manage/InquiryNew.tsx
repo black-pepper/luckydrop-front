@@ -36,8 +36,8 @@ const InquiryNew: React.FC = () => {
     if (Object.keys(next).length > 0) return;
 
     toast({
-      title: "문의 입력을 마쳤습니다.",
-      description: "문의 내용은 등록되지 않았습니다.",
+      title: "문의가 등록되지 않았습니다.",
+      description: "내 문의 화면으로 이동합니다.",
     });
     navigate("/manage/inquiries");
   };

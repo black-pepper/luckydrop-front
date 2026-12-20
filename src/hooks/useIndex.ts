@@ -117,7 +117,7 @@ export function useIndex(contentCode: string) {
         }
 
         setContentLoadState("error");
-        setContentLoadError(getErrorMessage(error, "콘텐츠 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."));
+        setContentLoadError(getErrorMessage(error, "") || "잠시 후 다시 시도해 주세요.");
       });
 
     return () => {
