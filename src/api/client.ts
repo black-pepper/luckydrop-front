@@ -162,18 +162,25 @@ export function getResults(params: DrawParticipantParams, signal?: AbortSignal) 
   return getDrawData<DrawResultResponse[]>("results", params, signal);
 }
 
-export async function authRequest<T>(url: string, options?: RequestInit, expectedUserId?: string): Promise<T> {
+export async function authRequest<T>(
+  url: string,
+  options?: RequestInit,
+  expectedUserId?: string,
+  config?: { requireSession?: boolean },
+): Promise<T> {
   let sessionResult;
   try {
     sessionResult = await supabase.auth.getSession();
   } catch (error) {
-    options?.signal?.throwIfAborted();
-    if (expectedUserId !== undefined) throw new ApiError(401, "로그인 세션을 확인한 뒤 다시 시도해 주세요.");
+    if (config?.requireSession) {
+      options?.signal?.throwIfAborted();
+      throw new ApiError(401, "로그인 세션을 확인한 뒤 다시 시도해 주세요.");
+    }
     throw error;
   }
   const { data, error } = sessionResult;
   options?.signal?.throwIfAborted();
-  if (expectedUserId !== undefined && (error || !data.session?.access_token)) {
+  if (config?.requireSession && (error || !data.session?.access_token)) {
     throw new ApiError(401, "로그인 세션을 확인한 뒤 다시 시도해 주세요.");
   }
   if (expectedUserId !== undefined && data.session?.user.id !== expectedUserId) {
@@ -459,7 +466,7 @@ export async function createManageInquiry(payload: InquiryRequest, account: { us
     method: "POST",
     body: JSON.stringify(payload),
     signal: account.signal,
-  }, account.userId);
+  }, account.userId, { requireSession: true });
 }
 
 export async function updateDeliveryStatus(
