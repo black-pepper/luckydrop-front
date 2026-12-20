@@ -25,7 +25,7 @@ function validateCode(
   if (!original && (!code.trim() || code.length > 100)) errors.code = "코드를 1~100자로 입력해 주세요.";
   if (!name.trim()) errors.name = "이름을 입력해 주세요.";
   if (!singleUse) {
-    if (count.kind === "empty") errors.allowedDrawCount = "허용 횟수를 입력해주세요.";
+    if (count.kind === "empty") errors.allowedDrawCount = "허용 횟수를 입력해 주세요.";
     if (count.kind === "invalid" || (count.kind === "valid" && count.value > 2_147_483_647)) {
       errors.allowedDrawCount = "허용 횟수는 0 이상의 정수여야 합니다.";
     }
@@ -64,7 +64,7 @@ export function InvitationCodes({ contentCode, type, active = true }: {
       if (!signal.aborted) setList({ rows });
     } catch (error) {
       if (!signal.aborted) {
-        setList((list) => ({ ...list, loadError: getManageApiErrorMessage(error, "추첨 코드를 불러오지 못했어요.") }));
+        setList((list) => ({ ...list, loadError: getManageApiErrorMessage(error, "추첨 코드를 불러오지 못했습니다.") }));
       }
     }
   }, [contentCode]);
@@ -125,7 +125,7 @@ export function InvitationCodes({ contentCode, type, active = true }: {
         }
         const reason = getManageApiErrorMessage(error, "");
         setFeedback({
-          error: ["추첨 코드 요청의 결과를 확인하지 못했어요.", reason, "추첨 코드 목록에서 반영 여부를 확인해 주세요."]
+          error: ["추첨 코드 요청의 결과를 확인하지 못했습니다.", reason, "추첨 코드 목록에서 반영 여부를 확인해 주세요."]
             .filter(Boolean).join(" "),
         });
       }
@@ -154,7 +154,7 @@ export function InvitationCodes({ contentCode, type, active = true }: {
     const codes = new Set<string>();
     const invitationCodes: InvitationCodeCreateRequest[] = add.rows.map(({ form }, index) => {
       const { errors, code, name, allowedDrawCount, expiresAt } = validateCode(form, singleUse);
-      if (add.batch && codes.has(code)) errors.code = "같은 코드를 두 번 추가할 수 없어요.";
+      if (add.batch && codes.has(code)) errors.code = "같은 코드를 두 번 추가할 수 없습니다.";
       codes.add(code);
       for (const [field, message] of Object.entries(errors)) {
         validation[add.batch ? `invitationCodes[${index}].${field}` : field] = message;
@@ -167,8 +167,8 @@ export function InvitationCodes({ contentCode, type, active = true }: {
     }
     void run(() => add.batch
       ? createManageInvitationCodesBatch(contentCode, { invitationCodes })
-      : createManageInvitationCode(contentCode, invitationCodes[0]), "추첨 코드를 추가하지 못했어요.", {
-      success: "추첨 코드를 추가했어요.",
+      : createManageInvitationCode(contentCode, invitationCodes[0]), "추첨 코드를 추가하지 못했습니다.", {
+      success: "추첨 코드를 추가했습니다.",
       closeForm: true,
       fields: add.batch ? add.rows.flatMap((_, index) => createFields.map((field) => `invitationCodes[${index}].${field}`)) : createFields,
     });
@@ -183,8 +183,8 @@ export function InvitationCodes({ contentCode, type, active = true }: {
       return;
     }
     const payload = { name, active: form.active, allowedDrawCount, expiresAt };
-    void run(() => updateManageInvitationCode(contentCode, original.id, payload), "추첨 코드를 수정하지 못했어요.", {
-      success: "추첨 코드를 수정했어요.", closeForm: true, fields: editFields,
+    void run(() => updateManageInvitationCode(contentCode, original.id, payload), "추첨 코드를 수정하지 못했습니다.", {
+      success: "추첨 코드를 수정했습니다.", closeForm: true, fields: editFields,
     });
   }
 
@@ -195,7 +195,7 @@ export function InvitationCodes({ contentCode, type, active = true }: {
     <InvitationCodeList
       inviteCodes={rows ?? []}
       inviteCodesLoading={!rows && !loadError}
-      inviteCodesError={loadError && (rows ? `${loadError} 마지막으로 불러온 코드를 표시하고 있어요.` : loadError)}
+      inviteCodesError={loadError && (rows ? `${loadError} 마지막으로 불러온 코드를 표시하고 있습니다.` : loadError)}
       showStaleRows={Boolean(rows)}
       actionError={!add && editingCodeId === undefined ? feedback.error : undefined}
       actionSuccess={feedback.success}
@@ -216,12 +216,12 @@ export function InvitationCodes({ contentCode, type, active = true }: {
             active: current.active, expiresAt: toLocalDateTimeInput(current.expiresAt),
           },
         });
-      }, "추첨 코드를 불러오지 못했어요.")}
+      }, "추첨 코드를 불러오지 못했습니다.")}
       onDelete={(row) => {
-        const confirm = singleUse ? "추첨 코드를 폐기할까요? 이 코드는 다시 발급할 수 없어요." : "추첨 코드를 삭제하시겠습니까?";
+        const confirm = singleUse ? "추첨 코드를 폐기하시겠습니까? 이 코드는 다시 발급할 수 없습니다." : "추첨 코드를 삭제하시겠습니까?";
         if (request.current || !window.confirm(confirm)) return;
-        void run(() => deleteManageInvitationCode(contentCode, row.id), "추첨 코드를 폐기하지 못했어요.", {
-          success: singleUse ? "추첨 코드를 폐기했어요." : "추첨 코드를 삭제했어요.",
+        void run(() => deleteManageInvitationCode(contentCode, row.id), "추첨 코드를 폐기하지 못했습니다.", {
+          success: singleUse ? "추첨 코드를 폐기했습니다." : "추첨 코드를 삭제했습니다.",
         });
       }}
       onCopy={async (row) => {
@@ -233,7 +233,7 @@ export function InvitationCodes({ contentCode, type, active = true }: {
           setFeedback({});
           setCopied(row.id);
         } catch {
-          setFeedback({ error: "링크를 복사하지 못했어요." });
+          setFeedback({ error: "링크를 복사하지 못했습니다." });
         }
       }}
       addForm={add && (

@@ -45,7 +45,7 @@ const ManageSettings: React.FC = () => {
   // 이름 변경 처리
   const handleUpdateName = async () => {
     if (!name.trim()) {
-      toast.error("닉네임을 입력해주세요.");
+      toast.error("닉네임을 입력해 주세요.");
       return;
     }
     
@@ -119,7 +119,7 @@ const ManageSettings: React.FC = () => {
                     id="name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="닉네임을 입력하세요"
+                    placeholder="닉네임을 입력해 주세요"
                     className="flex-1"
                     disabled={isUpdating}
                   />

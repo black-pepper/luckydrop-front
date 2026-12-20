@@ -166,7 +166,7 @@ const ParticipationHistory: React.FC = () => {
       toast({ description: `초대 코드가 복사되었어요: ${invitationCode}` });
       setTimeout(() => setCopiedKey((current) => (current === key ? null : current)), 1500);
     } catch {
-      toast({ description: "복사에 실패했어요.", variant: "destructive" });
+      toast({ description: "복사에 실패했습니다.", variant: "destructive" });
     }
   };
 

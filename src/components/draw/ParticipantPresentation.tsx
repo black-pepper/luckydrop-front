@@ -55,7 +55,7 @@ export function ParticipantHeader({ userName }: { userName?: string }) {
         <User className="w-6 h-6 text-secondary-foreground" />
       </div>
       <div>
-        <p className="text-sm text-muted-foreground">환영합니다!</p>
+        <p className="text-sm text-muted-foreground">환영해요!</p>
         {userName !== undefined && <p className="text-xl font-extrabold text-card-foreground">{userName} 님</p>}
       </div>
     </div>

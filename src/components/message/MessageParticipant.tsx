@@ -273,7 +273,7 @@ export function MessageParticipant({ content: initialContent }: {
                   <AlertDialogHeader>
                     <AlertDialogTitle>메시지를 새로 작성할까요?</AlertDialogTitle>
                     <AlertDialogDescription>
-                      새로 작성하면 기존에 보낸 메시지는 삭제되며 복구할 수 없습니다.
+                      새로 작성하면 기존에 보낸 메시지는 삭제되며 복구할 수 없어요.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>

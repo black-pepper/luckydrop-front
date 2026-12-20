@@ -14,7 +14,7 @@ it("uses the fallback for non-API errors and preserves server messages for API e
 it("preserves management-specific authentication and access messages", () => {
   expect(getManageApiErrorMessage(new ApiError(401, "서버 오류", 12), "")).toBe("로그인 세션을 확인한 뒤 다시 시도해 주세요.");
   for (const status of [403, 404]) {
-    expect(getManageApiErrorMessage(new ApiError(status, "서버 오류"), "")).toBe("이 항목을 찾을 수 없거나 접근 권한이 없어요.");
+    expect(getManageApiErrorMessage(new ApiError(status, "서버 오류"), "")).toBe("이 항목을 찾을 수 없거나 접근 권한이 없습니다.");
   }
   expect(getManageApiErrorMessage(new ApiError(409, "서버 충돌"), "")).toBe("서버 충돌");
 });

@@ -297,7 +297,7 @@ it("keeps participant guidance and preview actions in their cards without repeat
   expect(screen.getByRole("heading", { name: "메시지 작성" })).toHaveFocus();
   const composeCard = input.closest<HTMLElement>("div.bg-card");
   expect(composeCard).not.toBeNull();
-  expect(within(composeCard!).getByText("환영합니다!")).toBeVisible();
+  expect(within(composeCard!).getByText("환영해요!")).toBeVisible();
   expect(within(composeCard!).getByRole("heading", { name: "메시지 작성" })).toBeVisible();
   expect(input).not.toHaveAttribute("placeholder");
   expect(within(composeCard!).getByText(/주최자가 메시지를 읽을 수 있어요/)).toBeVisible();

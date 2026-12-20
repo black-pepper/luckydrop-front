@@ -34,7 +34,7 @@ const InquiriesList: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-foreground">내 문의</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            내가 보낸 문의와 답변 상태를 한 곳에서 확인할 수 있어요.
+            내가 보낸 문의와 답변 상태를 한 곳에서 확인할 수 있습니다.
           </p>
         </div>
         <Link to="/manage/inquiries/new">
@@ -59,9 +59,9 @@ const InquiriesList: React.FC = () => {
           <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center">
             <MessageSquarePlus className="h-7 w-7 text-primary" />
           </div>
-          <p className="text-base font-medium">아직 작성한 문의가 없어요</p>
+          <p className="text-base font-medium">아직 작성한 문의가 없습니다.</p>
           <p className="text-sm text-muted-foreground">
-            궁금한 점이 있다면 언제든 문의를 남겨주세요
+            궁금한 점이 있다면 언제든 문의를 남겨 주세요.
           </p>
           <Link to="/manage/inquiries/new" className="mt-2">
             <Button>문의 작성하기</Button>

@@ -79,7 +79,7 @@ const ResultCard = ({ rewardName, rewardImageUrl, drawNo, remainingDraws, cooldo
       {noDrawsLeft ? (
         <div className="w-full space-y-3 text-center">
           <p className="text-sm text-muted-foreground">
-            모든 기회를 사용했어요! 참여해 주셔서 감사합니다 🙏
+            모든 기회를 사용했어요! 참여해 주셔서 감사해요. 🙏
           </p>
           <button
             onClick={onViewHistory}

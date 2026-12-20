@@ -25,7 +25,7 @@ async function verify() {
 }
 
 it.each([
-  ["CODE_EXPIRED", [], "아직 뽑기 결과가 없어요"],
+  ["CODE_EXPIRED", [], "아직 뽑기 결과가 없어요."],
   ["CODE_INACTIVE", [{ drawResultId: 7, rewardName: "지난 보상", drawNo: 1, drawnAt: content.createdAt, delivered: true }], "지난 보상"],
 ] as const)("opens prior results for %s and keeps the reward lookup available", async (errorCode, history, resultText) => {
   const fetch = vi.fn(async (url: string) => {
@@ -43,7 +43,7 @@ it.each([
   expect(await screen.findByText(resultText)).toBeVisible();
   expect(screen.queryByRole("button", { name: /뽑기 시작|다시 뽑기/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "보상 목록 보기" }));
-  expect(await screen.findByText("보상 정보가 없습니다")).toBeVisible();
+  expect(await screen.findByText("보상 정보가 없어요.")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "돌아가기" }));
   expect(await screen.findByRole("button", { name: "코드 확인" })).toBeVisible();
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
@@ -60,7 +60,7 @@ it.each(["DRAW", "MESSAGE"] as const)("keeps the %s code screen if verification 
   vi.stubGlobal("fetch", fetch);
   open(type === "DRAW" ? "/draw/A%2FB?code=Mix-01" : "/draw/A%2FB#code=Mix-01");
   await verify();
-  expect(await screen.findByText(type === "DRAW" ? "추첨 코드 정보를 확인하지 못했습니다." : /초대 코드를 확인하지 못했어요/)).toBeVisible();
+  expect(await screen.findByText(type === "DRAW" ? "추첨 코드 정보를 확인하지 못했어요." : /초대 코드를 확인하지 못했어요/)).toBeVisible();
   expect(screen.queryByRole("textbox", { name: "메시지 본문" })).toBeNull();
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([base, base + "/verify"]);
 });
@@ -79,12 +79,12 @@ it("reads the DRAW verify detail and preserves ordinary errors and out-of-period
   open("/draw/A%2FB?code=Mix-01");
   await verify();
   expect(await screen.findByText(/이전 참가자/)).toBeVisible();
-  expect(screen.getByRole("button", { name: "종료되었습니다." })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "종료됐어요" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "보상 목록 보기" }));
-  expect(await screen.findByText("보상 정보가 없습니다")).toBeVisible();
+  expect(await screen.findByText("보상 정보가 없어요.")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "내 결과 보기" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("코드 오류");
-  expect(screen.queryByText("아직 뽑기 결과가 없어요")).toBeNull();
+  expect(screen.queryByText("아직 뽑기 결과가 없어요.")).toBeNull();
 });
 
 it("completes a reduced-motion DRAW once at the existing timing without cycling the gift", async () => {
@@ -122,3 +122,4 @@ it("completes a reduced-motion DRAW once at the existing timing without cycling 
     random.mockRestore();
   }
 });
+

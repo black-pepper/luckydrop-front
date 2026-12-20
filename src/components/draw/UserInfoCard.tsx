@@ -52,7 +52,7 @@ const UserInfoCard = ({
           disabled
           className="w-full h-14 rounded-2xl bg-muted text-muted-foreground font-bold text-lg opacity-60 cursor-not-allowed"
         >
-          아직 시작되지 않았습니다
+          아직 시작되지 않았어요
         </button>
       );
     }
@@ -63,7 +63,7 @@ const UserInfoCard = ({
           disabled
           className="w-full h-14 rounded-2xl bg-muted text-muted-foreground font-bold text-lg opacity-60 cursor-not-allowed"
         >
-          종료되었습니다.
+          종료됐어요
         </button>
       );
     }
@@ -74,7 +74,7 @@ const UserInfoCard = ({
           disabled
           className="w-full h-14 rounded-2xl bg-muted text-muted-foreground font-bold text-base opacity-60 cursor-not-allowed"
         >
-          기회가 모두 소진되었습니다
+          기회가 모두 소진됐어요
         </button>
       );
     }
@@ -85,7 +85,7 @@ const UserInfoCard = ({
           disabled
           className="w-full h-14 rounded-2xl bg-muted text-muted-foreground font-bold text-base opacity-60 cursor-not-allowed"
         >
-          남은 상품이 없습니다
+          남은 상품이 없어요
         </button>
       );
     }
