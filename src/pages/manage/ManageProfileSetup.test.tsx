@@ -139,7 +139,7 @@ it("distinguishes lookup errors and missing or invalid completion from a null na
 
   for (let attempt = 0; attempt < 3; attempt++) {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(attempt + 1));
-    expect(await screen.findByRole("alert")).toHaveTextContent("사용자 정보를 불러오지 못했어요.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("사용자 정보를 불러오지 못했습니다.");
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByText("계정 설정")).not.toBeInTheDocument();
     expect(location.pathname).toBe("/manage/settings");
@@ -174,12 +174,12 @@ it("preserves input on validation and server failures and retries confirmation w
 
   editName("  고친 이름  ");
   fireEvent.click(button("닉네임 설정 완료"));
-  expect(await screen.findByRole("alert")).toHaveTextContent("닉네임을 저장하지 못했어요.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("닉네임을 저장하지 못했습니다.");
   expect(nameInput()).toHaveValue("  고친 이름  ");
   fireEvent.click(button("닉네임 설정 완료"));
   for (let attempt = 0; attempt < 2; attempt++) {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(attempt + 5));
-    expect(await screen.findByRole("alert")).toHaveTextContent("설정 상태를 확인하지 못했어요.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("설정 상태를 확인하지 못했습니다.");
     expect(nameInput()).toBeDisabled();
     expect(location.pathname).toBe("/manage/profile-setup");
     fireEvent.click(button("다시 시도"));
@@ -201,7 +201,7 @@ it("clears the draft and refetches after logout, incomplete relogin, and a simul
   editName("저장하지 않은 편집");
   auth.signOut.mockResolvedValueOnce({ error: new Error("offline") });
   fireEvent.click(button("로그아웃"));
-  expect(await screen.findByRole("alert")).toHaveTextContent("로그아웃하지 못했어요.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("로그아웃하지 못했습니다.");
   expect(nameInput()).toHaveValue("저장하지 않은 편집");
   fireEvent.click(button("로그아웃"));
   expect(await screen.findByRole("button", { name: "Google로 시작하기" })).toBeVisible();

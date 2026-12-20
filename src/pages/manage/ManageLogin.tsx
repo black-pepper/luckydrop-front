@@ -15,18 +15,18 @@ const ManageLogin: React.FC = () => {
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const configurationError = isSupabaseConfigured
     ? null
-    : "Supabase 환경 변수가 설정되지 않았습니다. VITE_SUPABASE_URL과 VITE_SUPABASE_ANON_KEY를 확인해주세요.";
+    : "Supabase 환경 변수가 설정되지 않았습니다. VITE_SUPABASE_URL과 VITE_SUPABASE_ANON_KEY를 확인해 주십시오.";
   const displayedErrorMessage = errorMessage ?? configurationError;
 
   const handleGoogleLogin = async () => {
     if (!isSupabaseConfigured) {
-      setErrorMessage("Supabase 환경 변수가 설정되지 않았습니다. 관리자에게 설정값을 확인해주세요.");
+      setErrorMessage("Supabase 환경 변수가 설정되지 않았습니다. 관리자에게 설정값을 확인해 주십시오.");
       return;
     }
 
     setIsSubmitting(true);
     setErrorMessage(null);
-    setStatusMessage("Google 로그인 화면으로 이동하고 있어요.");
+    setStatusMessage("Google 로그인 화면으로 이동하고 있습니다.");
 
     try {
       storeLoginDestination(getLoginDestination(location.state));
@@ -88,7 +88,7 @@ const ManageLogin: React.FC = () => {
           {statusMessage ? (
             <p className="text-xs text-muted-foreground">{statusMessage}</p>
           ) : (
-            <p className="text-xs text-muted-foreground">주최자 계정으로 로그인해주세요</p>
+            <p className="text-xs text-muted-foreground">주최자 계정으로 로그인해 주십시오.</p>
           )}
 
           {displayedErrorMessage ? (

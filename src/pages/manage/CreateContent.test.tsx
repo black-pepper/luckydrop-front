@@ -41,7 +41,7 @@ it("keeps the shared form values when the type changes and lets the host omit th
   expect(screen.queryByRole("button", { name: "퀴즈" })).toBeNull();
 
   submit();
-  expect(screen.getByRole("alert")).toHaveTextContent("콘텐츠 이름을 입력해주세요.");
+  expect(screen.getByRole("alert")).toHaveTextContent("콘텐츠 이름을 입력해 주십시오.");
   fill("콘텐츠 이름 (필수)", "테스트");
   fill("설명 (선택)", "  ");
   fill("시작일 (선택)", "2027-01-01T08:00");
@@ -64,7 +64,7 @@ it.each(["2027-01-02T08:00", "2027-01-01T08:00"])("blocks an end date equal to o
   fill("시작일 (선택)", "2027-01-02T08:00");
   fill("종료일 (선택)", end);
   submit();
-  expect(screen.getByRole("alert")).toHaveTextContent("시작일보다 늦은 종료일을 입력해주세요.");
+  expect(screen.getByRole("alert")).toHaveTextContent("시작일보다 늦은 종료일을 입력해 주십시오.");
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -165,8 +165,8 @@ it("locks the submitted values during MESSAGE recovery and finds candidates with
   fill("종료일 (선택)", localEndDate);
   submit();
 
-  expect(await screen.findByText(/목록을 갱신하지 못했어요/)).toBeVisible();
-  expect(screen.getByRole("alert")).toHaveTextContent("생성 요청의 결과를 확인하지 못했어요.");
+  expect(await screen.findByText(/목록을 갱신하지 못했습니다/)).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent("생성 요청 결과를 확인하지 못했습니다.");
   expect(screen.getByRole("link", { name: "내 콘텐츠 확인" })).toHaveAttribute("href", "/manage");
   for (const name of ["뽑기", "메시지 뽑기"]) expect(button(name)).toBeDisabled();
   expect(button("메시지 뽑기")).toHaveAttribute("aria-pressed", "true");
@@ -188,7 +188,7 @@ it("locks the submitted values during MESSAGE recovery and finds candidates with
   expect(recheck).toBeDisabled();
   fireEvent.click(recheck);
   resolveList(list([]));
-  expect(await screen.findByText(/최근 생성된 동일한 이벤트를 찾지 못했어요/)).toBeVisible();
+  expect(await screen.findByText(/최근 생성된 동일한 이벤트를 찾지 못했습니다/)).toBeVisible();
   expect(button("생성하기")).toBeDisabled();
   fireEvent.click(recheck);
 

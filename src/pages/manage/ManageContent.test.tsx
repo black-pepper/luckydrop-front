@@ -260,8 +260,8 @@ it.each([
   expect(screen.getByRole("cell", { name: "EXISTING" })).toBeVisible();
 
   await act(async () => reloaded.resolve(reloadFails ? listFailure() : success([])));
-  if (confirmed) expect(screen.getByRole("status")).toHaveTextContent("추첨 코드를 삭제했어요.");
-  else expect(screen.getByText(/반영 여부를 확인해 주세요/)).toBeVisible();
+  if (confirmed) expect(screen.getByRole("status")).toHaveTextContent("추첨 코드를 삭제했습니다.");
+  else expect(screen.getByText(/반영 여부를 확인해 주십시오/)).toBeVisible();
   if (reloadFails) {
     expect(screen.getByText(/서버 목록 조회 실패/)).toBeVisible();
     expect(screen.getByRole("cell", { name: "EXISTING" })).toBeVisible();
@@ -325,7 +325,7 @@ it("leaves an uncertain create unconfirmed when the refreshed list contains the 
   change(screen.getByLabelText("허용 횟수"), "1");
   click("저장");
   expect(await screen.findByRole("cell", { name: created.code })).toBeVisible();
-  expect(screen.getByText(/반영 여부를 확인해 주세요/)).toBeVisible();
+  expect(screen.getByText(/반영 여부를 확인해 주십시오/)).toBeVisible();
   expect(screen.getByLabelText("참여자 이름")).toHaveValue(created.name);
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
   expect(fetch.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(1);

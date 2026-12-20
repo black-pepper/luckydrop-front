@@ -79,7 +79,7 @@ it("reads the DRAW verify detail and preserves ordinary errors and out-of-period
   open("/draw/A%2FB?code=Mix-01");
   await verify();
   expect(await screen.findByText(/이전 참가자/)).toBeVisible();
-  expect(screen.getByRole("button", { name: "종료되었습니다." })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "종료됐어요." })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "보상 목록 보기" }));
   expect(await screen.findByText("보상 정보가 없어요")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "내 결과 보기" }));

@@ -21,7 +21,7 @@ const ContentStateCard = ({ type, message, onHome }: ContentStateCardProps) => {
   const description = isLoading
     ? "잠시만 기다려 주세요."
     : type === "notFound"
-      ? "링크가 잘못되었거나 더 이상 사용할 수 없는 이벤트일 수 있습니다."
+      ? "링크가 잘못되었거나 더 이상 사용할 수 없는 이벤트일 수 있어요."
       : message ?? "잠시 후 다시 접속해 주세요.";
 
   return (

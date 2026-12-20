@@ -82,7 +82,7 @@ function ProfileNameForm({
       } catch (error) {
         const fieldMessage = error instanceof ApiError
           ? error.fieldErrors?.name?.replace(/이름/g, "닉네임")
-            ?? (error.errorCode === "VALIDATION_FAILED" ? "닉네임을 확인해 주세요." : undefined)
+            ?? (error.errorCode === "VALIDATION_FAILED" ? "닉네임을 확인해 주십시오." : undefined)
           : undefined;
         setSaveState(fieldMessage ? { status: "invalid", message: fieldMessage } : { status: "save-error" });
         return;
@@ -99,7 +99,7 @@ function ProfileNameForm({
           id="profile-name"
           name="name"
           autoComplete="nickname"
-          placeholder="닉네임을 입력해주세요"
+          placeholder="닉네임을 입력해 주십시오."
           required
           className="mt-2 h-11 bg-card aria-invalid:border-destructive"
           value={name}
@@ -122,10 +122,10 @@ function ProfileNameForm({
       </div>
 
       {saveState.status === "save-error" && (
-        <p role="alert" className={alertClass}>닉네임을 저장하지 못했어요. 다시 시도해 주세요.</p>
+        <p role="alert" className={alertClass}>닉네임을 저장하지 못했습니다. 다시 시도해 주십시오.</p>
       )}
       {confirmationFailed && (
-        <p role="alert" className={alertClass}>설정 상태를 확인하지 못했어요. 다시 시도해 주세요.</p>
+        <p role="alert" className={alertClass}>설정 상태를 확인하지 못했습니다. 다시 시도해 주십시오.</p>
       )}
 
       <span role="status" className="sr-only">
@@ -180,7 +180,7 @@ export function ProfileSetupScreen({ model }: { model: ProfileSetupModel }) {
   const logoutAction = (
     <>
       {logoutError && (
-        <p role="alert" className={alertClass}>로그아웃하지 못했어요. 다시 시도해 주세요.</p>
+        <p role="alert" className={alertClass}>로그아웃하지 못했습니다. 다시 시도해 주십시오.</p>
       )}
       <Button
         type="button"
@@ -208,7 +208,7 @@ export function ProfileSetupScreen({ model }: { model: ProfileSetupModel }) {
           <CardContent className="px-6 pb-6 sm:px-8 sm:pb-8">
             {model.status === "error" ? (
               <div className="grid gap-2">
-                <p role="alert" className={alertClass}>사용자 정보를 불러오지 못했어요.</p>
+                <p role="alert" className={alertClass}>사용자 정보를 불러오지 못했습니다.</p>
                 <Button size="lg" className={fullWidthButtonClass} disabled={loggingOut} onClick={model.retry}>
                   다시 시도
                 </Button>

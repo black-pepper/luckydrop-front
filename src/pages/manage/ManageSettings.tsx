@@ -45,7 +45,7 @@ const ManageSettings: React.FC = () => {
   // 이름 변경 처리
   const handleUpdateName = async () => {
     if (!name.trim()) {
-      toast.error("닉네임을 입력해주세요.");
+      toast.error("닉네임을 입력해 주십시오.");
       return;
     }
     

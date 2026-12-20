@@ -84,11 +84,11 @@ const CreateContent = () => {
     if (pending.current || recovery) return;
 
     const errors: Record<string, string> = {};
-    if (!title.trim()) errors.title = "콘텐츠 이름을 입력해주세요.";
+    if (!title.trim()) errors.title = "콘텐츠 이름을 입력해 주십시오.";
     const start = dateTimeInputValue(startAt);
     const end = dateTimeInputValue(endAt);
     if (isInvalidPeriod(start, end)) {
-      errors.endAt = "시작일보다 늦은 종료일을 입력해주세요.";
+      errors.endAt = "시작일보다 늦은 종료일을 입력해 주십시오.";
     }
 
     setSubmitError(null);
@@ -113,10 +113,10 @@ const CreateContent = () => {
       if (!mounted.current) return;
       if (error instanceof ApiError && error.fieldErrors) setValidationErrors(error.fieldErrors);
       if (attempt && isUncertainWrite(error)) {
-        setSubmitError(getManageApiErrorMessage(error, "생성 요청의 결과를 확인하지 못했어요."));
+        setSubmitError(getManageApiErrorMessage(error, "생성 요청 결과를 확인하지 못했습니다."));
         await checkCreation(attempt);
       } else {
-        const fallback = isMessage ? "콘텐츠를 생성하지 못했어요." : "콘텐츠 생성에 실패했습니다";
+        const fallback = isMessage ? "콘텐츠를 생성하지 못했습니다." : "콘텐츠 생성에 실패했습니다.";
         setSubmitError(error instanceof ApiError
           ? getManageFormErrorMessage(error, fallback, ["type", "title", "description", "startAt", "endAt"])
           : isMessage ? fallback : getErrorMessage(error, fallback));
@@ -235,10 +235,10 @@ const CreateContent = () => {
         {recovery && (
           <div className="space-y-2 py-3 text-sm">
             <p>{recovery.candidates === null
-              ? "목록을 갱신하지 못했어요. 내 콘텐츠에서 생성 여부를 확인해 주세요."
+              ? "목록을 갱신하지 못했습니다. 내 콘텐츠에서 생성 여부를 확인해 주십시오."
               : recovery.candidates.length
-                ? "최근 생성된 동일한 내용의 이벤트가 있어요. 상세에서 확인해 주세요."
-                : "갱신된 목록에서 최근 생성된 동일한 이벤트를 찾지 못했어요. 내 콘텐츠에서 다시 확인해 주세요."}</p>
+                ? "최근 생성된 동일한 내용의 이벤트가 있습니다. 상세에서 확인해 주십시오."
+                : "갱신된 목록에서 최근 생성된 동일한 이벤트를 찾지 못했습니다. 내 콘텐츠에서 다시 확인해 주십시오."}</p>
             {recovery.candidates?.map((item) => (
               <Link className="block underline" key={item.code} to={`/manage/${encodeURIComponent(item.code)}`}>
                 {item.title} ({item.code})
