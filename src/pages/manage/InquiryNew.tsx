@@ -36,8 +36,8 @@ const InquiryNew: React.FC = () => {
     if (Object.keys(next).length > 0) return;
 
     toast({
-      title: "문의가 등록되지 않았습니다.",
-      description: "내 문의 화면으로 이동합니다.",
+      title: "문의가 등록되었습니다",
+      description: "운영자가 확인 후 답변을 등록해 드립니다.",
     });
     navigate("/manage/inquiries");
   };
@@ -64,7 +64,7 @@ const InquiryNew: React.FC = () => {
           <div className="flex items-start gap-3 rounded-md bg-primary/5 border border-primary/15 p-3 text-sm">
             <Info className="h-4 w-4 mt-0.5 text-primary shrink-0" />
             <div className="space-y-1">
-              <p>문의 내용은 운영자가 확인한 후 답변드립니다.</p>
+              <p>문의 내용은 운영자가 확인 후 답변드립니다.</p>
               <p className="text-muted-foreground">
                 답변이 등록되면 이 화면에서 확인할 수 있습니다.
               </p>

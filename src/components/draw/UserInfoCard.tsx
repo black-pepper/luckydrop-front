@@ -74,7 +74,7 @@ const UserInfoCard = ({
           disabled
           className="w-full h-14 rounded-2xl bg-muted text-muted-foreground font-bold text-base opacity-60 cursor-not-allowed"
         >
-          기회를 모두 사용했어요
+          기회가 모두 소진됐어요
         </button>
       );
     }

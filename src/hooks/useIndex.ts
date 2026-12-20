@@ -117,7 +117,7 @@ export function useIndex(contentCode: string) {
         }
 
         setContentLoadState("error");
-        setContentLoadError(getErrorMessage(error, "") || "잠시 후 다시 시도해 주세요.");
+        setContentLoadError(getErrorMessage(error, "콘텐츠 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."));
       });
 
     return () => {
@@ -212,7 +212,7 @@ export function useIndex(contentCode: string) {
       setState("result");
     } catch (error) {
       if (!handleRateLimitError(error)) {
-        setError(getErrorMessage(error, "뽑기를 처리하지 못했어요."));
+        setError(getErrorMessage(error, "뽑기 처리 중 오류가 발생했어요"));
       }
       setState("user");
     } finally {

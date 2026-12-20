@@ -125,7 +125,7 @@ export function InvitationCodes({ contentCode, type, active = true }: {
         }
         const reason = getManageApiErrorMessage(error, "");
         setFeedback({
-          error: ["추첨 코드 요청 결과를 확인하지 못했습니다.", reason, "추첨 코드 목록에서 반영 여부를 확인해 주세요."]
+          error: ["추첨 코드 요청의 결과를 확인하지 못했습니다.", reason, "추첨 코드 목록에서 반영 여부를 확인해 주세요."]
             .filter(Boolean).join(" "),
         });
       }
@@ -233,7 +233,7 @@ export function InvitationCodes({ contentCode, type, active = true }: {
           setFeedback({});
           setCopied(row.id);
         } catch {
-          setFeedback({ error: "참여 링크를 복사하지 못했습니다." });
+          setFeedback({ error: "링크를 복사하지 못했습니다." });
         }
       }}
       addForm={add && (

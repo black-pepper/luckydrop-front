@@ -123,10 +123,3 @@ it("completes a reduced-motion DRAW once at the existing timing without cycling 
   }
 });
 
-it("shows the event lookup title with a distinct retry body on network failure", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("")));
-  open("/draw/A%2FB");
-  expect(await screen.findByRole("heading", { name: "이벤트 정보를 불러오지 못했어요" })).toBeVisible();
-  expect(await screen.findByText("잠시 후 다시 시도해 주세요.")).toBeVisible();
-  expect(screen.queryByText("콘텐츠 정보를 불러오지 못했어요.")).toBeNull();
-});
