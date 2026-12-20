@@ -61,7 +61,7 @@ const RewardListCard = ({ contentCode, invitationCode, cooldownRemainingSeconds 
           ) : rateLimitBlocked ? (
             <div className="text-center py-4 text-sm text-muted-foreground">잠시 후 다시 시도해주세요</div>
           ) : rewards.length === 0 ? (
-            <div className="text-center py-4 text-sm text-muted-foreground">보상 정보가 없습니다</div>
+            <div className="text-center py-4 text-sm text-muted-foreground">보상 정보가 없어요</div>
           ) : (
             rewards.map((r) => (
               (() => {

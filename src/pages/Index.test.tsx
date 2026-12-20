@@ -43,7 +43,7 @@ it.each([
   expect(await screen.findByText(resultText)).toBeVisible();
   expect(screen.queryByRole("button", { name: /뽑기 시작|다시 뽑기/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "보상 목록 보기" }));
-  expect(await screen.findByText("보상 정보가 없습니다")).toBeVisible();
+  expect(await screen.findByText("보상 정보가 없어요")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "돌아가기" }));
   expect(await screen.findByRole("button", { name: "코드 확인" })).toBeVisible();
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
@@ -81,7 +81,7 @@ it("reads the DRAW verify detail and preserves ordinary errors and out-of-period
   expect(await screen.findByText(/이전 참가자/)).toBeVisible();
   expect(screen.getByRole("button", { name: "종료되었습니다." })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "보상 목록 보기" }));
-  expect(await screen.findByText("보상 정보가 없습니다")).toBeVisible();
+  expect(await screen.findByText("보상 정보가 없어요")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "내 결과 보기" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("코드 오류");
   expect(screen.queryByText("아직 뽑기 결과가 없어요")).toBeNull();
