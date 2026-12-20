@@ -63,7 +63,7 @@ const UserInfoCard = ({
           disabled
           className="w-full h-14 rounded-2xl bg-muted text-muted-foreground font-bold text-lg opacity-60 cursor-not-allowed"
         >
-          종료됐어요.
+          종료됐어요
         </button>
       );
     }

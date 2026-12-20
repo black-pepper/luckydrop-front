@@ -36,7 +36,7 @@ const InquiryNew: React.FC = () => {
     if (Object.keys(next).length > 0) return;
 
     toast({
-      title: "문의가 등록되었습니다",
+      title: "문의가 등록되었습니다.",
       description: "운영자가 확인 후 답변을 등록해 드립니다.",
     });
     navigate("/manage/inquiries");
@@ -99,7 +99,7 @@ const InquiryNew: React.FC = () => {
                   setTitle(e.target.value);
                   if (errors.title) setErrors((p) => ({ ...p, title: undefined }));
                 }}
-                placeholder="문의 제목을 입력해 주세요."
+                placeholder="문의 제목을 입력해 주세요"
                 maxLength={100}
               />
               {errors.title && (
@@ -118,7 +118,7 @@ const InquiryNew: React.FC = () => {
                   setContent(e.target.value);
                   if (errors.content) setErrors((p) => ({ ...p, content: undefined }));
                 }}
-                placeholder="문의 내용을 자세히 작성해 주세요."
+                placeholder="문의 내용을 자세히 작성해 주세요"
                 className="min-h-[160px]"
                 maxLength={1000}
               />

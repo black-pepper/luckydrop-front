@@ -166,7 +166,7 @@ it("locks the submitted values during MESSAGE recovery and finds candidates with
   submit();
 
   expect(await screen.findByText(/목록을 갱신하지 못했습니다/)).toBeVisible();
-  expect(screen.getByRole("alert")).toHaveTextContent("생성 요청의 결과를 확인하지 못했습니다");
+  expect(screen.getByRole("alert")).toHaveTextContent("생성 요청의 결과를 확인하지 못했습니다.");
   expect(screen.getByRole("link", { name: "내 콘텐츠 확인" })).toHaveAttribute("href", "/manage");
   for (const name of ["뽑기", "메시지 뽑기"]) expect(button(name)).toBeDisabled();
   expect(button("메시지 뽑기")).toHaveAttribute("aria-pressed", "true");

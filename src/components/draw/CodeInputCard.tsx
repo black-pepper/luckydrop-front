@@ -95,7 +95,7 @@ const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, 
         이벤트 기간: {startAt || endAt
           ? `${startAt ? formatDateTime(startAt) : ""} ~ ${endAt ? formatDateTime(endAt) : ""}`
           : "무기한"}<br />
-        {messageHint ?? "코드는 요청 시 발급돼요"}
+        {messageHint ?? "코드는 요청 시 발급돼요."}
       </p>
     </div>
   );

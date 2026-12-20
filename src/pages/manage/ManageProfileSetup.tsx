@@ -99,7 +99,7 @@ function ProfileNameForm({
           id="profile-name"
           name="name"
           autoComplete="nickname"
-          placeholder="닉네임을 입력해 주세요."
+          placeholder="닉네임을 입력해 주세요"
           required
           className="mt-2 h-11 bg-card aria-invalid:border-destructive"
           value={name}

@@ -40,8 +40,8 @@ const ResultHistoryList = ({ results, loading, error, rewards, historyOnly, onBa
       ) : results.length === 0 ? (
         <div className="w-full rounded-3xl bg-card p-8 shadow-[var(--shadow-card)] text-center space-y-3">
           <div className="text-4xl">📭</div>
-          <p className="text-sm font-semibold text-muted-foreground">아직 뽑기 결과가 없어요</p>
-          {!historyOnly && <p className="text-xs text-muted-foreground/70">뽑기를 진행하면 여기에 결과가 표시돼요</p>}
+          <p className="text-sm font-semibold text-muted-foreground">아직 뽑기 결과가 없어요.</p>
+          {!historyOnly && <p className="text-xs text-muted-foreground/70">뽑기를 진행하면 여기에 결과가 표시돼요.</p>}
         </div>
       ) : (
         <div className="w-full space-y-3">

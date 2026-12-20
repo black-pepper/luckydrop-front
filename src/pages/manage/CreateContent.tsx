@@ -113,10 +113,10 @@ const CreateContent = () => {
       if (!mounted.current) return;
       if (error instanceof ApiError && error.fieldErrors) setValidationErrors(error.fieldErrors);
       if (attempt && isUncertainWrite(error)) {
-        setSubmitError(getManageApiErrorMessage(error, "생성 요청의 결과를 확인하지 못했습니다"));
+        setSubmitError(getManageApiErrorMessage(error, "생성 요청의 결과를 확인하지 못했습니다."));
         await checkCreation(attempt);
       } else {
-        const fallback = isMessage ? "콘텐츠를 생성하지 못했습니다." : "콘텐츠 생성에 실패했습니다";
+        const fallback = isMessage ? "콘텐츠를 생성하지 못했습니다." : "콘텐츠 생성에 실패했습니다.";
         setSubmitError(error instanceof ApiError
           ? getManageFormErrorMessage(error, fallback, ["type", "title", "description", "startAt", "endAt"])
           : isMessage ? fallback : getErrorMessage(error, fallback));
