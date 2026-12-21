@@ -162,9 +162,27 @@ export function getResults(params: DrawParticipantParams, signal?: AbortSignal) 
   return getDrawData<DrawResultResponse[]>("results", params, signal);
 }
 
-export async function authRequest<T>(url: string, options?: RequestInit, expectedUserId?: string): Promise<T> {
-  const { data } = await supabase.auth.getSession();
+export async function authRequest<T>(
+  url: string,
+  options?: RequestInit,
+  expectedUserId?: string,
+  config?: { requireSession?: boolean },
+): Promise<T> {
+  let sessionResult;
+  try {
+    sessionResult = await supabase.auth.getSession();
+  } catch (error) {
+    if (config?.requireSession) {
+      options?.signal?.throwIfAborted();
+      throw new ApiError(401, "로그인 세션을 확인한 뒤 다시 시도해 주세요.");
+    }
+    throw error;
+  }
+  const { data, error } = sessionResult;
   options?.signal?.throwIfAborted();
+  if (config?.requireSession && (error || !data.session?.access_token)) {
+    throw new ApiError(401, "로그인 세션을 확인한 뒤 다시 시도해 주세요.");
+  }
   if (expectedUserId !== undefined && data.session?.user.id !== expectedUserId) {
     throw new DOMException("The authenticated account changed.", "AbortError");
   }
@@ -441,6 +459,14 @@ export async function createInquiry(payload: InquiryRequest): Promise<void> {
     method: "POST",
     body: JSON.stringify(payload),
   }, { includeAuth: true });
+}
+
+export async function createManageInquiry(payload: InquiryRequest, account: { userId: string; signal: AbortSignal }): Promise<void> {
+  return authRequest<void>("/inquiries", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    signal: account.signal,
+  }, account.userId, { requireSession: true });
 }
 
 export async function updateDeliveryStatus(

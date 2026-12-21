@@ -125,3 +125,60 @@ it("scopes reward and delivery management to encoded content paths and preserves
     [root + "/results/14/delivery", "PUT", { delivered: true }, "Bearer manager-jwt"],
   ]);
 });
+
+it("keeps public inquiry anonymous and authenticates organizer reads and writes", async () => {
+  const { createInquiry, createManageInquiry, getUserInquiries, getUserInquiry } = await import("./client");
+  const fetch = vi.fn(async (..._args: [string, RequestInit]) => ok([]));
+  const payload = { type: "GENERAL" as const, title: "제목", content: "내용" };
+  const account = { userId: "user-a", signal: new AbortController().signal };
+  vi.stubGlobal("fetch", fetch);
+  auth.getSession.mockResolvedValue({ data: { session: null } });
+
+  await createInquiry(payload);
+
+  expect(new Headers(fetch.mock.calls[0][1].headers).has("Authorization")).toBe(false);
+  auth.getSession.mockResolvedValue({ data: { session: { user: { id: "user-a" }, access_token: "fixture" } } });
+  await createInquiry(payload);
+  await createManageInquiry(payload, account);
+  await getUserInquiries();
+  await getUserInquiry(17);
+
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/inquiries", "/inquiries", "/inquiries", "/user/inquiries", "/user/inquiries/17"]);
+  for (const [, options] of fetch.mock.calls.slice(1)) {
+    expect(new Headers(options.headers).get("Authorization")).toBe("Bearer fixture");
+  }
+});
+
+it("preserves existing scoped account errors and token-optional behavior", async () => {
+  const { getCurrentUser, updateCurrentUser, withdrawUser } = await import("./client");
+  const controller = new AbortController();
+  const scope = { userId: "user-a", signal: controller.signal };
+  const failure = new Error("session lookup failed");
+  const fetch = vi.fn(async (..._args: [string, RequestInit]) => ok({ name: "사용자", profileCompleted: true }));
+  vi.stubGlobal("fetch", fetch);
+
+  auth.getSession.mockRejectedValue(failure);
+  await expect(getCurrentUser(scope)).rejects.toBe(failure);
+  await expect(updateCurrentUser({ name: "사용자" }, scope)).rejects.toBe(failure);
+  await expect(withdrawUser(scope)).rejects.toBe(failure);
+  expect(fetch).not.toHaveBeenCalled();
+
+  auth.getSession.mockResolvedValue({ data: { session: null }, error: failure });
+  await expect(getCurrentUser(scope)).rejects.toMatchObject({ name: "AbortError" });
+  expect(fetch).not.toHaveBeenCalled();
+
+  auth.getSession.mockResolvedValue({ data: { session: { user: { id: "user-a" } } }, error: null });
+  await getCurrentUser(scope);
+  expect(new Headers(fetch.mock.calls[0][1].headers).has("Authorization")).toBe(false);
+});
+
+it("preserves session lookup errors ahead of an aborted signal on existing calls", async () => {
+  const { authRequest, getCurrentUser } = await import("./client");
+  const controller = new AbortController();
+  const failure = new Error("session lookup failed");
+  controller.abort();
+  auth.getSession.mockRejectedValue(failure);
+
+  await expect(authRequest("/existing", { signal: controller.signal })).rejects.toBe(failure);
+  await expect(getCurrentUser({ userId: "user-a", signal: controller.signal })).rejects.toBe(failure);
+});
