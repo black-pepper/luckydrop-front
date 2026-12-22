@@ -1,5 +1,4 @@
 import { ParticipantIcon } from "./ParticipantPresentation";
-import { filterCodeInput } from "@/lib/formValidation";
 import { useId, useState } from "react";
 import { Gift, AlertCircle, Mail } from "lucide-react";
 
@@ -35,7 +34,7 @@ const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, 
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (code.trim() && !loading && !isCoolingDown) onSubmit(code.trim());
+    if (code && !loading && !isCoolingDown) onSubmit(code);
   };
 
   return (
@@ -57,9 +56,8 @@ const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, 
           <input
             type="text"
             value={code}
-            onChange={(e) => setCode(messageHint ? e.target.value : filterCodeInput(e.target.value))}
+            onChange={(e) => setCode(e.target.value)}
             placeholder="참여 코드 입력"
-            maxLength={messageHint ? undefined : 10}
             autoComplete={messageHint ? "off" : undefined}
             aria-invalid={messageHint && error ? true : undefined}
             aria-describedby={messageHint && error ? messageErrorId : undefined}
@@ -84,7 +82,7 @@ const CodeInputCard = ({ onSubmit, error, loading, title, description, startAt, 
 
         <button
           type="submit"
-          disabled={!code.trim() || loading || isCoolingDown}
+          disabled={!code || loading || isCoolingDown}
           className="w-full h-14 rounded-2xl bg-primary text-primary-foreground font-bold text-lg shadow-[var(--shadow-soft)] hover:brightness-105 disabled:opacity-40 disabled:pointer-events-none transition-[background-color,border-color,color,filter]"
         >
           {isCoolingDown ? `${cooldownRemainingSeconds}초 후 다시 시도` : loading ? "확인 중..." : "코드 확인"}
