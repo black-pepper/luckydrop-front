@@ -104,7 +104,7 @@ it.each(["DRAW", "MESSAGE"] as const)("creates single and batch %s invitations w
     if (url === codes && init.method === "POST") {
       sent.push(body);
       if (sent.length === 1) return invalid({ expiresAt: "만료 시각은 현재 시각보다 늦어야 합니다." });
-      const row = invite(body);
+      const row = invite({ ...body, code: String(body.code).trim().toUpperCase() });
       rows.push(row);
       return success(row);
     }
@@ -138,7 +138,7 @@ it.each(["DRAW", "MESSAGE"] as const)("creates single and batch %s invitations w
   click("저장");
   const count = type === "DRAW" ? { allowedDrawCount: 0 } : {};
   expect(await screen.findByRole("cell", { name: "첫 번째" })).toBeVisible();
-  expect(sent[1]).toEqual({ code: type === "DRAW" ? "MiX-01" : "MIX-01",
+  expect(sent[1]).toEqual({ code: "MiX-01",
     name: "첫 번째", expiresAt: new Date(future).toISOString(), ...count });
 
   await waitFor(() => expect(button("일괄 추가")).toBeEnabled());
@@ -163,8 +163,8 @@ it.each(["DRAW", "MESSAGE"] as const)("creates single and batch %s invitations w
   click("저장");
   expect(await screen.findByRole("cell", { name: "일괄 두 번째 수정" })).toBeVisible();
   expect(sent[3]).toEqual({ invitationCodes: [
-    { code: type === "DRAW" ? "Batch-a" : "BATCH-A", name: "일괄 첫 번째", expiresAt: null, ...count },
-    { code: type === "DRAW" ? "Batch-b" : "BATCH-B", name: "일괄 두 번째 수정", expiresAt: null, ...count },
+    { code: "Batch-a", name: "일괄 첫 번째", expiresAt: null, ...count },
+    { code: "Batch-b", name: "일괄 두 번째 수정", expiresAt: null, ...count },
   ] });
 });
 
@@ -330,4 +330,46 @@ it("leaves an uncertain create unconfirmed when the refreshed list contains the 
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
   expect(fetch.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(1);
   expect(reads).toBe(2);
+});
+
+it.each(["DRAW", "MESSAGE"] as const)("keeps raw %s invitation codes and displays server errors for single and batch creation", async (type) => {
+  const sent: Record<string, unknown>[] = [];
+  await open(type, (url, init, body) => {
+    if (init.method !== "POST") return;
+    if (url === codes) {
+      sent.push(body);
+      return invalid({ code: "허용되지 않는 코드입니다." });
+    }
+    if (url === codes + "/batch") {
+      sent.push(body);
+      return invalid({ "invitationCodes[1].code": "두 번째 코드가 너무 깁니다." });
+    }
+  });
+  await openCodes();
+  click("추가");
+  const raw = " aB! 한\u00A0 ";
+  const codeInput = screen.getByLabelText("코드", { selector: "input" });
+  change(codeInput, raw);
+  expect(codeInput).toHaveValue(raw);
+  change(screen.getByLabelText(nameField(type)), "참여자");
+  if (type === "DRAW") change(screen.getByLabelText("허용 횟수"), "1");
+  click("저장");
+  expect(await screen.findByText("허용되지 않는 코드입니다.")).toBeVisible();
+  expect(codeInput).toHaveAttribute("aria-invalid", "true");
+  expect(codeInput).toHaveValue(raw);
+  expect(sent[0]).toMatchObject({ code: raw });
+
+  click("취소");
+  click("일괄 추가");
+  const [first, second] = screen.getAllByLabelText("코드", { selector: "input" });
+  const tooLong = "X".repeat(101);
+  change(first, " Batch-a ");
+  change(second, tooLong);
+  screen.getAllByLabelText(nameField(type)).forEach((field, i) => change(field, `참여자 ${i + 1}`));
+  if (type === "DRAW") screen.getAllByLabelText("허용 횟수").forEach((field) => change(field, "1"));
+  click("저장");
+  expect(await screen.findByText("두 번째 코드가 너무 깁니다.")).toBeVisible();
+  expect(second).toHaveValue(tooLong);
+  expect(second).toHaveAttribute("aria-invalid", "true");
+  expect(sent[1]).toMatchObject({ invitationCodes: [{ code: " Batch-a " }, { code: tooLong }] });
 });
