@@ -123,3 +123,47 @@ it("completes a reduced-motion DRAW once at the existing timing without cycling 
   }
 });
 
+
+it.each(["DRAW", "MESSAGE"] as const)("passes typed %s codes, including 100 characters with surrounding spaces, to the API unmodified", async (type) => {
+  const payloads: unknown[] = [];
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === base) return success({ ...content, type, ...(type === "MESSAGE" && { submissionStatus: "OPEN" }) });
+    if (url === base + "/verify") {
+      payloads.push(JSON.parse(String(init?.body)));
+      return Response.json({
+        success: false, message: "코드 오류", errorCode: "VALIDATION_FAILED",
+        fieldErrors: { invitationCode: "서버에서 참여 코드를 확인해 주세요." },
+      }, { status: 400 });
+    }
+    throw new Error("Unexpected request");
+  });
+  vi.stubGlobal("fetch", fetch);
+  open("/draw/A%2FB");
+  const input = await screen.findByPlaceholderText("참여 코드 입력");
+  expect(input).not.toHaveAttribute("maxlength");
+  const validAfterStrip = " " + "aB_-".repeat(25) + " ";
+  for (const code of [validAfterStrip, " aB! 한\u00A0 ", "X".repeat(101)]) {
+    fireEvent.change(input, { target: { value: code } });
+    expect(input).toHaveValue(code);
+    await verify();
+    expect(await screen.findByText("서버에서 참여 코드를 확인해 주세요.")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "코드 확인" })).toBeEnabled();
+  }
+  expect(payloads).toEqual([validAfterStrip, " aB! 한\u00A0 ", "X".repeat(101)].map(invitationCode => ({ invitationCode })));
+});
+
+it.each([["DRAW", "?"], ["MESSAGE", "#"]] as const)("passes the original %s share link code to verification", async (type, separator) => {
+  const code = " MiX_01+ ";
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === base) return success({ ...content, type, ...(type === "MESSAGE" && { submissionStatus: "OPEN" }) });
+    if (url === base + "/verify") {
+      expect(JSON.parse(String(init?.body))).toEqual({ invitationCode: code });
+      return failure("VALIDATION_FAILED");
+    }
+    throw new Error("Unexpected request");
+  });
+  vi.stubGlobal("fetch", fetch);
+  open(`/draw/A%2FB${separator}${new URLSearchParams({ code })}`);
+  await verify();
+  expect(await screen.findByText("코드 오류")).toBeVisible();
+});

@@ -18,11 +18,9 @@ function validateCode(
   original?: ManageInvitationCodeResponse,
 ) {
   const errors: Record<string, string> = {};
-  const code = singleUse ? form.code.trim().toUpperCase() : form.code;
   const name = singleUse && !original ? form.name.trim() : form.name;
   const count = parseNonNegativeInteger(form.allowedDrawCount);
   const expiresAt = dateTimeInputValue(form.expiresAt, original?.expiresAt);
-  if (!original && (!code.trim() || code.length > 100)) errors.code = "코드를 1~100자로 입력해 주세요.";
   if (!name.trim()) errors.name = "이름을 입력해 주세요.";
   if (!singleUse) {
     if (count.kind === "empty") errors.allowedDrawCount = "허용 횟수를 입력해 주세요.";
@@ -30,7 +28,7 @@ function validateCode(
       errors.allowedDrawCount = "허용 횟수는 0 이상의 정수여야 합니다.";
     }
   }
-  return { errors, code, name, allowedDrawCount: !singleUse && count.kind === "valid" ? count.value : undefined, expiresAt };
+  return { errors, name, allowedDrawCount: !singleUse && count.kind === "valid" ? count.value : undefined, expiresAt };
 }
 
 interface NewCode { key: number; form: InvitationCodeFormState }
@@ -151,15 +149,12 @@ export function InvitationCodes({ contentCode, type, active = true }: {
   function addCodes() {
     if (!add || request.current) return;
     const validation: Record<string, string> = {};
-    const codes = new Set<string>();
     const invitationCodes: InvitationCodeCreateRequest[] = add.rows.map(({ form }, index) => {
-      const { errors, code, name, allowedDrawCount, expiresAt } = validateCode(form, singleUse);
-      if (add.batch && codes.has(code)) errors.code = "같은 코드를 두 번 추가할 수 없습니다.";
-      codes.add(code);
+      const { errors, name, allowedDrawCount, expiresAt } = validateCode(form, singleUse);
       for (const [field, message] of Object.entries(errors)) {
         validation[add.batch ? `invitationCodes[${index}].${field}` : field] = message;
       }
-      return { code, name, allowedDrawCount, expiresAt };
+      return { code: form.code, name, allowedDrawCount, expiresAt };
     });
     if (Object.keys(validation).length) {
       setFeedback({ fields: validation });

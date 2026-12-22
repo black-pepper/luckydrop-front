@@ -14,7 +14,3 @@ function parseInteger(value: string, minimum: number): IntegerInput {
 
 export const parsePositiveInteger = (value: string) => parseInteger(value, 1);
 export const parseNonNegativeInteger = (value: string) => parseInteger(value, 0);
-
-export function filterCodeInput(value: string): string {
-  return value.replace(/[^A-Za-z0-9_-]/g, "");
-}

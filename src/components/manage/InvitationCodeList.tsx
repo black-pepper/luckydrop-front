@@ -1,4 +1,4 @@
-import { filterCodeInput, isDigitsOnly } from "@/lib/formValidation";
+import { isDigitsOnly } from "@/lib/formValidation";
 import { useId, type ReactNode } from "react";
 import { Plus, Check, Copy, Pencil, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ export function InvitationCodeFields({ form, onChange, errors, isEdit, singleUse
           <Label htmlFor={id + "-code"} className="text-sm">코드</Label>
           <Input id={id + "-code"} className="font-mono" placeholder="예: LUCKY-001"
             value={form.code} disabled={disabled} aria-required="true" aria-invalid={Boolean(errors?.code)}
-            onChange={(e) => onChange({ ...form, code: singleUse ? e.target.value : filterCodeInput(e.target.value) })} />
+            onChange={(e) => onChange({ ...form, code: e.target.value })} />
           {fieldError("code")}
         </div>
       )}
