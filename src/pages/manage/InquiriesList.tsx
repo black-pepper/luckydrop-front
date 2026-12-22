@@ -34,7 +34,7 @@ const InquiriesList: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-foreground">내 문의</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            내가 보낸 문의와 답변 상태를 한 곳에서 확인할 수 있어요.
+            내가 보낸 문의와 답변 상태를 한 곳에서 확인할 수 있습니다.
           </p>
         </div>
         <Link to="/manage/inquiries/new">
@@ -47,7 +47,7 @@ const InquiriesList: React.FC = () => {
 
       {loading ? (
         <Card className="p-10 flex flex-col items-center text-center gap-3">
-          <Loader2 className="h-7 w-7 animate-spin text-primary" />
+          <Loader2 className="h-7 w-7 motion-safe:animate-spin text-primary" />
           <p className="text-sm text-muted-foreground">문의 목록을 불러오는 중...</p>
         </Card>
       ) : error ? (
@@ -59,9 +59,9 @@ const InquiriesList: React.FC = () => {
           <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center">
             <MessageSquarePlus className="h-7 w-7 text-primary" />
           </div>
-          <p className="text-base font-medium">아직 작성한 문의가 없어요</p>
+          <p className="text-base font-medium">아직 작성한 문의가 없습니다.</p>
           <p className="text-sm text-muted-foreground">
-            궁금한 점이 있다면 언제든 문의를 남겨주세요
+            궁금한 점이 있다면 언제든 문의를 남겨 주세요.
           </p>
           <Link to="/manage/inquiries/new" className="mt-2">
             <Button>문의 작성하기</Button>
@@ -74,7 +74,7 @@ const InquiriesList: React.FC = () => {
 
             return (
               <Link key={item.id} to={`/manage/inquiries/${item.id}`}>
-                <Card className="p-4 sm:p-5 hover:border-primary/40 hover:shadow-sm transition-all group">
+                <Card className="p-4 sm:p-5 hover:border-primary/40 hover:shadow-sm transition-[border-color,box-shadow] group">
                   <div className="flex items-start gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2 mb-1.5">

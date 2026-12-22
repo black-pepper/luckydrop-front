@@ -1,48 +1,54 @@
-import { useEffect, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
-
-type AuthState = "loading" | "authenticated" | "unauthenticated";
+import { currentUserKey, type AuthenticatedAccount } from "@/hooks/useManageProfile";
 
 export function useRequireAuth() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [authState, setAuthState] = useState<AuthState>("loading");
+  const queryClient = useQueryClient();
+  const [account, setAccount] = useState<AuthenticatedAccount | null>();
+  const accountVersion = useRef(0);
 
   useEffect(() => {
-    let isMounted = true;
+    let active = true;
+    let authEventReceived = false;
+    let current: { userId: string; controller: AbortController } | undefined;
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (!isMounted) return;
-      if (data.session) {
-        setAuthState("authenticated");
-      } else {
-        setAuthState("unauthenticated");
-        navigate("/manage/login", { replace: true, state: { redirectTo: location.pathname } });
-      }
-    });
+    function clearAccount() {
+      if (!current) return;
+      current.controller.abort();
+      queryClient.removeQueries({ queryKey: currentUserKey(current.userId), exact: true });
+      current = undefined;
+    }
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event) => {
-      if (!isMounted) return;
-      if (event === "SIGNED_OUT") {
-        setAuthState("unauthenticated");
-        navigate("/manage/login", { replace: true, state: { redirectTo: location.pathname } });
+    function syncAccount(userId: string | undefined) {
+      if (userId === current?.userId && current) return;
+      clearAccount();
+      if (userId === undefined) {
+        setAccount(null);
+        return;
       }
-      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
-        setAuthState("authenticated");
-      }
+
+      current = { userId, controller: new AbortController() };
+      setAccount({ userId, signal: current.controller.signal, version: ++accountVersion.current });
+    }
+
+    void supabase.auth.getSession().then(
+      ({ data }) => { if (active && !authEventReceived) syncAccount(data.session?.user.id); },
+      () => { if (active && !authEventReceived) syncAccount(undefined); },
+    );
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      authEventReceived = true;
+      syncAccount(session?.user.id);
     });
 
     return () => {
-      isMounted = false;
+      active = false;
       subscription.unsubscribe();
+      clearAccount();
     };
-  }, [navigate, location.pathname]);
+  }, [queryClient]);
 
-  return {
-    isLoading: authState === "loading",
-    isAuthenticated: authState === "authenticated",
-  };
+  return account;
 }

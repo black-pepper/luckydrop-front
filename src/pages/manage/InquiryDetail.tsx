@@ -65,7 +65,7 @@ const InquiryDetail: React.FC = () => {
     return (
       <ManageLayout>
         <Card className="p-10 flex flex-col items-center text-center gap-3">
-          <Loader2 className="h-7 w-7 animate-spin text-primary" />
+          <Loader2 className="h-7 w-7 motion-safe:animate-spin text-primary" />
           <p className="text-sm text-muted-foreground">문의 정보를 불러오는 중...</p>
         </Card>
       </ManageLayout>
@@ -174,7 +174,7 @@ const InquiryDetail: React.FC = () => {
             </div>
             <p className="text-sm font-medium mb-1">아직 처리 중인 문의입니다</p>
             <p className="text-xs text-muted-foreground">
-              운영팀이 내용을 확인하고 있어요. 조금만 기다려주세요.
+              운영팀이 내용을 확인하고 있습니다. 조금만 기다려 주세요.
             </p>
           </CardContent>
         </Card>

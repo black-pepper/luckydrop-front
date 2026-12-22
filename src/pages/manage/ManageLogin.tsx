@@ -1,115 +1,35 @@
 import React from "react";
-import { useNavigate, useLocation } from "react-router-dom";
-import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
+import { useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { getAccessTokenFromSession, isSupabaseConfigured, supabase } from "@/lib/supabase";
-import { getCurrentUser } from "@/api/client";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { getLoginDestination, storeLoginDestination } from "@/lib/manageRedirect";
 
-const DEFAULT_REDIRECT_PATH = import.meta.env.VITE_MANAGE_LOGIN_REDIRECT_PATH ?? "/manage";
-const CALLBACK_EVENT_TYPES: AuthChangeEvent[] = ["INITIAL_SESSION", "SIGNED_IN", "TOKEN_REFRESHED"];
 const LOGIN_CALLBACK_URL =
   import.meta.env.VITE_SUPABASE_REDIRECT_URL ?? new URL("/manage/login", window.location.origin).toString();
 
 const ManageLogin: React.FC = () => {
-  const navigate = useNavigate();
   const location = useLocation();
-  const redirectTo = (location.state as { redirectTo?: string } | null)?.redirectTo ?? DEFAULT_REDIRECT_PATH;
-  const navigatedTokenRef = React.useRef<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const configurationError = isSupabaseConfigured
     ? null
-    : "Supabase 환경 변수가 설정되지 않았습니다. VITE_SUPABASE_URL과 VITE_SUPABASE_ANON_KEY를 확인해주세요.";
+    : "Supabase 환경 변수가 설정되지 않았습니다. VITE_SUPABASE_URL과 VITE_SUPABASE_ANON_KEY를 확인해 주세요.";
   const displayedErrorMessage = errorMessage ?? configurationError;
-
-  const completeLogin = React.useCallback(
-    async (session: Session | null) => {
-      const accessToken = getAccessTokenFromSession(session);
-
-      if (!accessToken || navigatedTokenRef.current === accessToken) {
-        return;
-      }
-
-      navigatedTokenRef.current = accessToken;
-      setIsSubmitting(true);
-      setErrorMessage(null);
-      setStatusMessage("로그인 정보를 확인하고 있어요.");
-
-      try {
-        await getCurrentUser();
-        setStatusMessage("로그인에 성공했어요. 관리자 화면으로 이동합니다.");
-        navigate(redirectTo, { replace: true });
-      } catch (error) {
-        navigatedTokenRef.current = null;
-        setStatusMessage(null);
-        setErrorMessage(error instanceof Error ? error.message : "로그인 처리 중 오류가 발생했습니다.");
-      } finally {
-        setIsSubmitting(false);
-      }
-    },
-    [navigate, redirectTo],
-  );
-
-  React.useEffect(() => {
-    if (!isSupabaseConfigured) {
-      return;
-    }
-
-    let isMounted = true;
-
-    const initializeSession = async () => {
-      try {
-        const { data, error } = await supabase.auth.getSession();
-
-        if (error) {
-          throw error;
-        }
-
-        if (isMounted && data.session) {
-          await completeLogin(data.session);
-        }
-      } catch (error) {
-        if (!isMounted) {
-          return;
-        }
-
-        setErrorMessage(error instanceof Error ? error.message : "Supabase 세션을 확인하지 못했습니다.");
-      }
-    };
-
-    void initializeSession();
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      if (CALLBACK_EVENT_TYPES.includes(event) && session) {
-        void completeLogin(session);
-      }
-
-      if (event === "SIGNED_OUT") {
-        navigatedTokenRef.current = null;
-      }
-    });
-
-    return () => {
-      isMounted = false;
-      subscription.unsubscribe();
-    };
-  }, [completeLogin]);
 
   const handleGoogleLogin = async () => {
     if (!isSupabaseConfigured) {
-      setErrorMessage("Supabase 환경 변수가 설정되지 않았습니다. 관리자에게 설정값을 확인해주세요.");
+      setErrorMessage("Supabase 환경 변수가 설정되지 않았습니다. 관리자에게 설정값을 확인해 주세요.");
       return;
     }
 
     setIsSubmitting(true);
     setErrorMessage(null);
-    setStatusMessage("Google 로그인 화면으로 이동하고 있어요.");
+    setStatusMessage("Google 로그인 화면으로 이동하고 있습니다.");
 
     try {
+      storeLoginDestination(getLoginDestination(location.state));
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
@@ -121,6 +41,7 @@ const ManageLogin: React.FC = () => {
         throw error;
       }
     } catch (error) {
+      storeLoginDestination();
       setIsSubmitting(false);
       setStatusMessage(null);
       setErrorMessage(error instanceof Error ? error.message : "Google 로그인을 시작하지 못했습니다.");
@@ -133,7 +54,7 @@ const ManageLogin: React.FC = () => {
         <CardContent className="p-8 space-y-6">
           <h1 className="text-2xl font-bold text-foreground">LuckyDrop</h1>
           <p className="text-muted-foreground text-sm leading-relaxed">
-            이벤트를 만들고 공유해보세요.<br />
+            이벤트를 만들고 공유해 보세요.<br />
           </p>
 
           <Button
@@ -167,7 +88,7 @@ const ManageLogin: React.FC = () => {
           {statusMessage ? (
             <p className="text-xs text-muted-foreground">{statusMessage}</p>
           ) : (
-            <p className="text-xs text-muted-foreground">주최자 계정으로 로그인해주세요</p>
+            <p className="text-xs text-muted-foreground">주최자 계정으로 로그인해 주세요.</p>
           )}
 
           {displayedErrorMessage ? (

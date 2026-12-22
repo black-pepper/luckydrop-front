@@ -166,7 +166,7 @@ const ParticipationHistory: React.FC = () => {
       toast({ description: `초대 코드가 복사되었어요: ${invitationCode}` });
       setTimeout(() => setCopiedKey((current) => (current === key ? null : current)), 1500);
     } catch {
-      toast({ description: "복사에 실패했어요.", variant: "destructive" });
+      toast({ description: "복사에 실패했습니다.", variant: "destructive" });
     }
   };
 
@@ -228,7 +228,7 @@ const ParticipationHistory: React.FC = () => {
         {loading ? (
           <Card>
             <CardContent className="py-16 flex flex-col items-center text-center gap-3">
-              <Loader2 className="h-7 w-7 animate-spin text-primary" />
+              <Loader2 className="h-7 w-7 motion-safe:animate-spin text-primary" />
               <p className="text-sm text-muted-foreground">참여 내역을 불러오는 중...</p>
             </CardContent>
           </Card>

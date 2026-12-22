@@ -46,7 +46,7 @@ const RewardListCard = ({ contentCode, invitationCode, cooldownRemainingSeconds 
       <button
         onClick={handleToggle}
         disabled={isCoolingDown}
-        className="w-full h-11 rounded-2xl bg-accent/60 text-accent-foreground font-semibold text-sm hover:bg-accent/80 disabled:opacity-50 disabled:pointer-events-none transition-all flex items-center justify-center gap-1.5"
+        className="w-full h-11 rounded-2xl bg-accent/60 text-accent-foreground font-semibold text-sm hover:bg-accent/80 disabled:opacity-50 disabled:pointer-events-none transition-colors flex items-center justify-center gap-1.5"
       >
         <Gift className="w-3.5 h-3.5" />
         {isCoolingDown ? `${cooldownRemainingSeconds}초 후 다시 시도` : "보상 목록 보기"}
@@ -59,9 +59,9 @@ const RewardListCard = ({ contentCode, invitationCode, cooldownRemainingSeconds 
           {loading ? (
             <div className="text-center py-4 text-sm text-muted-foreground">⏳ 불러오는 중...</div>
           ) : rateLimitBlocked ? (
-            <div className="text-center py-4 text-sm text-muted-foreground">잠시 후 다시 시도해주세요</div>
+            <div className="text-center py-4 text-sm text-muted-foreground">잠시 후 다시 시도해 주세요.</div>
           ) : rewards.length === 0 ? (
-            <div className="text-center py-4 text-sm text-muted-foreground">보상 정보가 없습니다</div>
+            <div className="text-center py-4 text-sm text-muted-foreground">보상 정보가 없어요.</div>
           ) : (
             rewards.map((r) => (
               (() => {

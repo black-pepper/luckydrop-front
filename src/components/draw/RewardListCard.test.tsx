@@ -35,8 +35,8 @@ describe("RewardListCard", () => {
       expect(onRateLimit).toHaveBeenCalledWith(error);
     });
 
-    expect(screen.getByText("잠시 후 다시 시도해주세요")).toBeInTheDocument();
-    expect(screen.queryByText("보상 정보가 없습니다")).not.toBeInTheDocument();
+    expect(screen.getByText("잠시 후 다시 시도해 주세요.")).toBeInTheDocument();
+    expect(screen.queryByText("보상 정보가 없어요.")).not.toBeInTheDocument();
   });
 
   it("disables the rewards button while cooling down", () => {
