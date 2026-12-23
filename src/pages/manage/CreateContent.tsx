@@ -204,14 +204,21 @@ const CreateContent = () => {
                 {validationErrors.title && <p role="alert" className="text-sm text-destructive">{validationErrors.title}</p>}
               </div>
               {isVersus ? (
-                <ModeFields mode={versusConfig.mode} onChange={(mode) => {
-                  if (mode === versusConfig.mode) return;
-                  setVersusConfig(mode === "BALANCE"
-                    ? { mode, questions: [{ question: "", a: "", b: "" }] }
-                    : { mode, candidates: ["", ""] });
-                  setValidationErrors(({ title }) => title ? { title } : {});
-                  setSubmitError(null);
-                }} />
+                <>
+                  <ModeFields mode={versusConfig.mode} onChange={(mode) => {
+                    if (mode === versusConfig.mode) return;
+                    setVersusConfig(mode === "BALANCE"
+                      ? { mode, questions: [{ question: "", a: "", b: "" }] }
+                      : { mode, candidates: ["", ""] });
+                    setValidationErrors(({ title }) => title ? { title } : {});
+                    setSubmitError(null);
+                  }} />
+                  <ConfigFields config={versusConfig} errors={validationErrors} onChange={(config) => {
+                    setVersusConfig(config);
+                    setValidationErrors(({ title }) => title ? { title } : {});
+                    setSubmitError(null);
+                  }} />
+                </>
               ) : (
                 <>
                   <div className="space-y-1.5">
@@ -255,18 +262,6 @@ const CreateContent = () => {
               )}
             </CardContent>
           </Card>
-          {isVersus && (
-            <Card>
-              <CardHeader><CardTitle className="text-lg">게임 구성</CardTitle></CardHeader>
-              <CardContent>
-                <ConfigFields config={versusConfig} errors={validationErrors} onChange={(config) => {
-                  setVersusConfig(config);
-                  setValidationErrors(({ title }) => title ? { title } : {});
-                  setSubmitError(null);
-                }} />
-              </CardContent>
-            </Card>
-          )}
         </fieldset>
 
         <p className="text-sm text-muted-foreground">

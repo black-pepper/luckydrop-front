@@ -249,7 +249,12 @@ it("shares the content form across DRAW, MESSAGE, and VERSUS without showing wiz
   expect(input("콘텐츠 이름 (필수)")).toBe(title);
   expect(button("밸런스 게임")).toBeVisible();
   expect(button("이상형 월드컵")).toBeVisible();
-  expect(input("질문 내용")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "게임 구성" })).not.toBeInTheDocument();
+  const basicInfoCard = screen.getByRole("heading", { name: "기본 정보" }).parentElement?.parentElement;
+  expect(basicInfoCard).toContainElement(input("질문 내용"));
+  fireEvent.click(button("이상형 월드컵"));
+  expect(basicInfoCard).toContainElement(input("후보 1"));
+  fireEvent.click(button("밸런스 게임"));
   expect(button("생성하기")).toBeVisible();
   expect(screen.queryByRole("button", { name: /이전|다음/ })).toBeNull();
   expect(screen.queryByLabelText(/초대 코드|닉네임|설명|시작일|종료일/)).toBeNull();
