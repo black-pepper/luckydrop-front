@@ -1,0 +1,286 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ManageContentResponse } from "@/api/types";
+import type { HostState, MainState, Match, ParticipantState } from "@/api/versus";
+import { writeVersusSession } from "@/lib/versusSession";
+import CreateVs from "./CreateVs";
+import MainScreen from "./MainScreen";
+import ManageVs from "./ManageVs";
+import Participant from "./Participant";
+
+const supabaseAuth = vi.hoisted(() => ({
+  getSession: vi.fn(async () => ({ data: { session: { user: { id: "host" }, access_token: "fixture-bearer" } } })),
+}));
+vi.mock("@/lib/supabase", () => ({ supabase: { auth: supabaseAuth } }));
+
+const content: ManageContentResponse = { code: "game", title: "게임 제목", type: "VERSUS", createdAt: "2026-12-23T00:00:00Z" };
+const match: Match = { matchCode: "match-one", phase: "OPEN", roundNo: 1, slotNumber: 1, slotCount: 1, voteNumber: 1,
+  voteMatchCount: 1, question: "점심 메뉴", a: "김밥", b: "국수" };
+const base = { mode: "BALANCE", status: "IN_PROGRESS", lobbyOpen: false, chatEnabled: true, revision: 1, currentMatchCode: match.matchCode } as const;
+const participant: ParticipantState = { ...base, match, nickname: "참여자", side: null, voteVersion: 0, lastRequestId: null };
+const host: HostState = { ...base, schedule: [match], controlVersion: 4, moderationChats: [] };
+const aChat = { chatCode: "chat-one", nickname: "참여자", side: "A", body: "채팅입니다", createdAt: "2026-12-23T00:00:00Z" } as const;
+const main: MainState = { ...base, match, aLive: { count: 1, nicknames: ["참여자"] }, bLive: { count: 0, nicknames: [] }, aRecentChats: [aChat], bRecentChats: [] };
+const noResponses = { aCount: 0, bCount: 0, aRatio: null, bRatio: null, noResponses: true };
+const ok = (data: unknown) => Response.json({ success: true, data });
+
+function stream() {
+  let source: ReadableStreamDefaultController<Uint8Array>;
+  const cancel = vi.fn();
+  const body = new ReadableStream<Uint8Array>({ start(controller) { source = controller; }, cancel });
+  return {
+    response: new Response(body, { headers: { "Content-Type": "text/event-stream" } }),
+    events: (type: "snapshot" | "state", value: unknown) => source.enqueue(new TextEncoder().encode(`event:${type}\ndata:${JSON.stringify(value)}\n\n`)),
+    end: () => source.close(),
+    cancel,
+  };
+}
+
+function renderRoute(path: string, page: "participant" | "main" | "host" | "create") {
+  const account = { userId: "host", signal: new AbortController().signal, version: 0 };
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          {page === "participant" && <Route path="/vs/:contentCode" element={<Participant />}><Route path="results" element={null} /></Route>}
+          <Route element={<Outlet context={{ account }} />}>
+            {page === "main" && <Route path="/manage/:contentCode/screen" element={<MainScreen />} />}
+            {page === "host" && <Route path="/manage/:contentCode" element={<ManageVs content={content} onUpdated={() => {}} />} />}
+            {page === "create" && <>
+              <Route path="/manage/create" element={<CreateVs onBack={() => {}} />} />
+              <Route path="/manage/game" element={<h1>생성 성공</h1>} />
+            </>}
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+async function enter() {
+  fireEvent.change(await screen.findByLabelText("초대 코드", { exact: true }), { target: { value: "fixture-code" } });
+  fireEvent.click(screen.getByRole("button", { name: "코드 확인" }));
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+});
+
+describe("VS 참여", () => {
+  it("requires the first snapshot, takes a same-code vote from the server, and locks input upon closure", async () => {
+    const live = stream();
+    const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
+      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: participant });
+      if (path.endsWith("/state")) {
+        expect(new Headers(options?.headers).get("X-Invitation-Code")).toBe("FIXTURE-CODE");
+        return ok(participant);
+      }
+      if (path.endsWith("/events")) return live.response;
+      return ok(content);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const view = renderRoute("/vs/game", "participant");
+    await enter();
+    const button = await screen.findByRole("button", { name: /선택 A 김밥/ });
+    expect(button).toBeDisabled();
+
+    await act(async () => live.events("snapshot", participant));
+    expect(button).toBeEnabled();
+    await act(async () => live.events("state", { ...participant, revision: 2, side: "A", voteVersion: 1, lastRequestId: "other-tab" }));
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    await act(async () => live.events("state", { ...participant, revision: 1 }));
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    await act(async () => live.events("state", { ...participant, revision: 3, match: { ...match, phase: "CLOSED" }, finalTally: noResponses }));
+    expect(screen.queryByLabelText("내 선택에 한마디")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /선택 A/ })).not.toBeInTheDocument();
+    expect(screen.getByText("응답 없음")).toBeVisible();
+    view.unmount();
+    expect(live.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("looks up an approval receipt when the chat POST response is lost and sends only one POST", async () => {
+    const live = stream();
+    const voted = { ...participant, side: "A", voteVersion: 1 };
+    let requestId = "";
+    const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
+      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: participant });
+      if (path.endsWith("/state")) return ok(voted);
+      if (path.endsWith("/events")) return live.response;
+      if (path.endsWith("/chats")) {
+        const payload = JSON.parse(String(options?.body));
+        expect(payload.body).toBe("국수도 좋아요");
+        requestId = payload.requestId;
+        expect(sessionStorage.getItem("luckydrop:versus:game")).not.toContain(payload.body);
+        throw new TypeError("response lost");
+      }
+      if (path.includes("/receipts/")) {
+        expect(path).toMatch(new RegExp(`${requestId}$`));
+        return ok({ accepted: true });
+      }
+      return ok(content);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    renderRoute("/vs/game", "participant");
+    await enter();
+    await screen.findByRole("button", { name: /선택 A 김밥/ });
+    await act(async () => live.events("snapshot", voted));
+    fireEvent.change(screen.getByLabelText("내 선택에 한마디"), { target: { value: "국수도 좋아요" } });
+    fireEvent.click(screen.getByRole("button", { name: "전송" }));
+    expect(await screen.findByText("이야기를 보냈어요.")).toBeVisible();
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/chats"))).toHaveLength(1);
+    expect(fetcher.mock.calls.filter(([path]) => path.includes("/receipts/"))).toHaveLength(1);
+    expect(sessionStorage.getItem("luckydrop:versus:game")).not.toContain(requestId);
+  });
+
+  it("strips the invite fragment and waits for explicit submission after disclosure", async () => {
+    writeVersusSession(content.code, { code: "OLD" });
+    const fetcher = vi.fn(async () => ok(content));
+    vi.stubGlobal("fetch", fetcher);
+    renderRoute("/vs/game#code=FROM-LINK", "participant");
+    expect(await screen.findByLabelText("초대 코드", { exact: true })).toHaveValue("FROM-LINK");
+    await waitFor(() => expect(sessionStorage.getItem("luckydrop:versus:game")).toBeNull());
+    expect(fetcher.mock.calls).toHaveLength(1);
+  });
+});
+
+it("drops live names on close and highlights the winning side even when candidate names match", async () => {
+  const live = stream();
+  const tiedNames = { ...match, roundNo: 2, a: "공통 이름", b: "공통 이름" };
+  const liveState = { ...main, mode: "WORLD_CUP", match: tiedNames } satisfies MainState;
+  const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
+    if (path.endsWith("/events")) {
+      expect(new Headers(options?.headers).get("Authorization")).toBe("Bearer fixture-bearer");
+      return live.response;
+    }
+    return ok(path.endsWith("/main") ? liveState : content);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  renderRoute("/manage/game/screen", "main");
+  expect(await screen.findAllByText("공통 이름")).toHaveLength(2);
+  await act(async () => live.events("snapshot", liveState));
+  expect(screen.getAllByText("참여자")).toHaveLength(2);
+  await act(async () => live.events("state", { ...base, mode: "WORLD_CUP", revision: 2, match: { ...tiedNames, phase: "CLOSED" },
+    finalTally: { aCount: 1, bCount: 3, aRatio: 0.25, bRatio: 0.75, noResponses: false }, aRecentChats: [], bRecentChats: [] }));
+  expect(screen.queryByText("참여자")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("B 진영")).toHaveTextContent("75%");
+  expect(screen.getByLabelText("B 진영")).toHaveTextContent("우승");
+  expect(screen.getByLabelText("A 진영")).not.toHaveTextContent("우승");
+});
+
+it("confirms the final match and sends COMPLETE without a NEXT request", async () => {
+  const live = stream();
+  const closed = { ...host, schedule: [{ ...match, phase: "CLOSED" }] } satisfies HostState;
+  let current = closed;
+  const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
+    if (path.endsWith("/events")) return live.response;
+    if (path.endsWith("/state")) return ok(current);
+    if (path.endsWith("/actions")) {
+      expect(JSON.parse(String(options?.body))).toEqual({ action: "COMPLETE", expectedControlVersion: 4 });
+      current = { ...closed, revision: 2, status: "COMPLETED" };
+      return ok({ revision: 2, status: "COMPLETED" });
+    }
+    throw new Error(path);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  renderRoute("/manage/game", "host");
+  const end = await screen.findByRole("button", { name: "게임 종료" });
+  expect(end).toBeDisabled();
+  await act(async () => live.events("snapshot", closed));
+  fireEvent.click(end);
+  fireEvent.click(await screen.findByRole("button", { name: "종료" }));
+  expect(await screen.findByRole("heading", { name: "게임 종료" })).toBeVisible();
+  expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/actions"))).toHaveLength(1);
+});
+
+it("rechecks invitations after partial failure, issuing only the missing code without re-creating the game", async () => {
+  let firstIssue = true;
+  const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
+    if (path.endsWith("/batch")) {
+      if (firstIssue) {
+        firstIssue = false;
+        throw new TypeError("response lost");
+      }
+      expect(JSON.parse(String(options?.body))).toEqual({ invitationCodes: [{ code: "SECOND", name: "두 번째" }] });
+      return ok([]);
+    }
+    if (path.endsWith("/invitation-codes")) return ok([{ code: "FIRST", name: "첫 번째" }]);
+    expect(JSON.parse(String(options?.body))).toEqual({ type: "VERSUS", title: "경기",
+      detail: { mode: "BALANCE", questions: [{ question: "메뉴", a: "김밥", b: "국수" }] } });
+    return ok(content);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  renderRoute("/manage/create", "create");
+  fireEvent.change(screen.getByLabelText("콘텐츠 제목"), { target: { value: "경기" } });
+  fireEvent.click(screen.getByRole("button", { name: "다음" }));
+  fireEvent.change(screen.getByLabelText("질문 내용"), { target: { value: "메뉴" } });
+  fireEvent.change(screen.getByLabelText("선택지 A"), { target: { value: "김밥" } });
+  fireEvent.change(screen.getByLabelText("선택지 B"), { target: { value: "국수" } });
+  fireEvent.click(screen.getByRole("button", { name: "다음" }));
+  fireEvent.click(screen.getByRole("button", { name: "코드 추가" }));
+  fireEvent.click(screen.getByRole("button", { name: "코드 추가" }));
+  screen.getAllByLabelText("코드", { exact: true }).forEach((field, index) => fireEvent.change(field, { target: { value: ["FIRST", "SECOND"][index] } }));
+  screen.getAllByLabelText("닉네임").forEach((field, index) => fireEvent.change(field, { target: { value: ["첫 번째", "두 번째"][index] } }));
+  fireEvent.click(screen.getByRole("button", { name: "완료" }));
+  fireEvent.click(await screen.findByRole("button", { name: "미발급 코드 다시 발급" }));
+  expect(await screen.findByRole("heading", { name: "생성 성공" })).toBeVisible();
+  expect(fetcher.mock.calls.filter(([path]) => path === "/api/manage/contents")).toHaveLength(1);
+  expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/batch"))).toHaveLength(2);
+});
+
+it("locks on EOF and clears the participant snapshot when the state recheck confirms revocation", async () => {
+  const live = stream();
+  let revoked = false;
+  const fetcher = vi.fn(async (path: string) => {
+    if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: participant });
+    if (path.endsWith("/events")) return live.response;
+    if (path.endsWith("/state")) return revoked
+      ? Response.json({ success: false, errorCode: "CODE_INACTIVE" }, { status: 403 })
+      : ok(participant);
+    return ok(content);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  renderRoute("/vs/game", "participant");
+  await enter();
+  const choice = await screen.findByRole("button", { name: /선택 A 김밥/ });
+  await act(async () => live.events("snapshot", participant));
+  expect(choice).toBeEnabled();
+  revoked = true;
+  await act(async () => live.end());
+  expect(choice).toBeDisabled();
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("이 초대 코드로 접근할 수 없어요."), { timeout: 2500 });
+  expect(screen.queryByText("점심 메뉴")).not.toBeInTheDocument();
+  expect(sessionStorage.getItem("luckydrop:versus:game")).toBeNull();
+});
+
+
+it("restores a verified code by re-verifying before showing the participant's results", async () => {
+  const done = { ...participant, status: "COMPLETED" };
+  writeVersusSession(content.code, { code: "RESTORED" });
+  const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
+    if (path.endsWith("/verify")) {
+      expect(JSON.parse(String(options?.body))).toEqual({ invitationCode: "RESTORED" });
+      return ok({ type: "VERSUS", detail: done });
+    }
+    if (path.endsWith("/state")) return ok(done);
+    if (path.endsWith("/results")) {
+      expect(new Headers(options?.headers).get("X-Invitation-Code")).toBe("RESTORED");
+      return ok({
+        mode: "BALANCE", completedAt: content.createdAt, expiresAt: "2028-12-23T00:00:00Z",
+        matches: [{ match: { ...match, phase: "CLOSED" }, tally: noResponses }],
+        bracketSize: null, champion: null,
+      });
+    }
+    if (path.includes("/chats?")) return ok({ items: [], nextCursor: null });
+    if (path.endsWith("/events")) throw new Error("Results must not open a stream");
+    return ok(content);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  renderRoute("/vs/game/results", "participant");
+  expect(await screen.findByRole("heading", { name: "게임 결과" })).toBeVisible();
+  expect(fetcher.mock.calls.some(([path]) => path.includes("/chats?"))).toBe(false);
+  expect(fetcher.mock.calls.some(([path]) => path.endsWith("/events"))).toBe(false);
+});

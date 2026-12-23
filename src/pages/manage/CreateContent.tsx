@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, lazy, Suspense } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Gift, MessageSquare } from "lucide-react";
+import { ArrowLeft, Gift, MessageSquare, Swords } from "lucide-react";
 import { ApiError, createManageContent, getManageContents } from "@/api/client";
 import type { ManageContentCreateRequest, ManageContentResponse } from "@/api/types";
 import ManageLayout from "@/components/manage/ManageLayout";
@@ -14,8 +14,11 @@ import type { ContentType } from "@/lib/contentTypeConstants";
 import { dateTimeInputValue, isInvalidPeriod } from "@/lib/dateTimeInput";
 import { getErrorMessage } from "@/lib/utils";
 
+const CreateVs = lazy(() => import("../vs/CreateVs"));
+
 const typeOptions: { value: ContentType; label: string; icon: ReactNode; desc: string }[] = [
   { value: "DRAW", label: "뽑기", icon: <Gift className="h-7 w-7" />, desc: "보상을 설정하고 참여자가 뽑기" },
+  { value: "VERSUS", label: "VS 게임", icon: <Swords className="h-7 w-7" />, desc: "밸런스 게임과 이상형 월드컵 진행" },
   { value: "MESSAGE", label: "메시지 뽑기", icon: <MessageSquare className="h-7 w-7" />, desc: "참여자가 보낸 메시지를 한 장씩 뽑기" },
 ];
 
@@ -23,7 +26,8 @@ type CreationAttempt = { payload: ManageContentCreateRequest; attemptedAt: numbe
 
 const CreateContent = () => {
   const navigate = useNavigate();
-  const [contentType, setContentType] = useState<ContentType>("DRAW");
+  const [contentType, setContentType] = useState<Exclude<ContentType, "VERSUS">>("DRAW");
+  const [versusSelected, setVersusSelected] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [startAt, setStartAt] = useState("");
@@ -127,6 +131,8 @@ const CreateContent = () => {
     }
   };
 
+  if (versusSelected) return <Suspense fallback={<ManageLayout>불러오는 중...</ManageLayout>}><CreateVs onBack={() => setVersusSelected(false)} /></Suspense>;
+
   return (
     <ManageLayout>
       <header className="mb-6 flex items-center gap-3">
@@ -141,7 +147,7 @@ const CreateContent = () => {
         <fieldset className="space-y-4" disabled={submitting || Boolean(recovery)}>
           <Card>
             <CardHeader><CardTitle className="text-lg">콘텐츠 유형</CardTitle></CardHeader>
-            <CardContent className="grid gap-3 sm:grid-cols-2">
+            <CardContent className="grid gap-3 sm:grid-cols-3">
               {typeOptions.map(({ value, label, icon, desc }) => (
                 <button
                   key={value}
@@ -151,6 +157,10 @@ const CreateContent = () => {
                   aria-describedby={`create-type-help-${value}`}
                   className={`rounded-lg border bg-card shadow-sm transition-shadow enabled:cursor-pointer enabled:hover:shadow-md disabled:opacity-50 ${contentType === value ? "ring-2 ring-primary" : ""}`}
                   onClick={() => {
+                    if (value === "VERSUS") {
+                      setVersusSelected(true);
+                      return;
+                    }
                     setContentType(value);
                     clearFieldErrors("description", "type");
                     setSubmitError(null);

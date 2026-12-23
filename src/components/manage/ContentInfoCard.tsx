@@ -13,11 +13,14 @@ import { dateTimeInputValue, isInvalidPeriod, toLocalDateTimeInput } from "@/lib
 
 type ContentForm = { title: string; description: string; startAt: string; endAt: string };
 
-export function ContentInfoCard({ content, onUpdated }: {
+export function ContentInfoCard({ content, onUpdated, editable = true, scope }: {
   content: ManageContentDetailResponse;
   onUpdated: (content: ManageContentDetailResponse) => void;
+  editable?: boolean;
+  scope?: { userId: string; signal: AbortSignal };
 }) {
   const navigate = useNavigate();
+  const versus = content.type === "VERSUS";
   const [form, setForm] = useState<ContentForm | null>(null);
   const [action, setAction] = useState<"save" | "delete" | null>(null);
   const [error, setError] = useState("");
@@ -41,12 +44,13 @@ export function ContentInfoCard({ content, onUpdated }: {
   }
 
   async function save() {
-    if (!form || pending.current) return;
+    if (!form || pending.current || !editable) return;
     const startAt = dateTimeInputValue(form.startAt, content.startAt);
     const endAt = dateTimeInputValue(form.endAt, content.endAt);
     const validation: Record<string, string> = {};
     if (!form.title.trim()) validation.title = "콘텐츠 이름을 입력해 주세요.";
-    if (isInvalidPeriod(startAt, endAt)) validation.endAt = "시작일보다 늦은 종료일을 입력해 주세요.";
+    if (versus && form.title.trim().length > 60) validation.title = "제목을 최대 60자로 입력해 주세요.";
+    if (!versus && isInvalidPeriod(startAt, endAt)) validation.endAt = "시작일보다 늦은 종료일을 입력해 주세요.";
     setFields(validation);
     setError("");
     if (Object.keys(validation).length) return;
@@ -59,7 +63,8 @@ export function ContentInfoCard({ content, onUpdated }: {
         description: form.description.trim() || null,
         startAt,
         endAt,
-      });
+      }, scope);
+      scope?.signal.throwIfAborted();
       onUpdated({ ...updated, createdAt: content.createdAt });
       setForm(null);
     } catch (error) {
@@ -77,7 +82,8 @@ export function ContentInfoCard({ content, onUpdated }: {
     setError("");
     setAction("delete");
     try {
-      await deleteManageContent(content.code);
+      await deleteManageContent(content.code, scope);
+      scope?.signal.throwIfAborted();
       navigate("/manage");
     } catch (error) {
       setError(getManageApiErrorMessage(error, "삭제에 실패했습니다"));
@@ -107,7 +113,7 @@ export function ContentInfoCard({ content, onUpdated }: {
       <CardHeader className="flex flex-row items-center justify-between pb-2">
         <CardTitle className="text-base">기본정보</CardTitle>
         {!form && (
-          <Button size="sm" variant="outline" className="gap-1" onClick={startEdit} disabled={Boolean(action)}>
+          <Button size="sm" variant="outline" className="gap-1" onClick={startEdit} disabled={Boolean(action) || !editable}>
             <Pencil className="h-3.5 w-3.5" /> 수정
           </Button>
         )}
@@ -116,10 +122,11 @@ export function ContentInfoCard({ content, onUpdated }: {
         <ContentInfoField label="콘텐츠 이름" value={content.title} editor={form ? (
           <>
             <Input aria-label="콘텐츠 이름" aria-required="true" aria-invalid={Boolean(fields.title)}
-              value={form.title} disabled={Boolean(action)} onChange={(event) => changeField("title", event.target.value)} placeholder="콘텐츠 이름" />
+              value={form.title} maxLength={versus ? 60 : undefined} disabled={Boolean(action) || !editable} onChange={(event) => changeField("title", event.target.value)} placeholder="콘텐츠 이름" />
             {fieldError("title")}
           </>
         ) : undefined} />
+        {!versus && <>
         <ContentInfoField label="설명" value={content.description || "—"} editor={form ? (
           <>
             <Textarea aria-label="설명" aria-invalid={Boolean(fields.description)} className="min-h-[80px]"
@@ -132,11 +139,12 @@ export function ContentInfoCard({ content, onUpdated }: {
           {renderDate("startAt", "시작일")}
           {renderDate("endAt", "종료일")}
         </div>
+        </>}
         <ContentInfoField label="생성일" value={new Date(content.createdAt).toLocaleString("ko-KR")} muted />
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {form ? (
           <div className="flex gap-2 pt-2 justify-end">
-            <Button size="sm" className="gap-1" onClick={save} disabled={Boolean(action)}>
+            <Button size="sm" className="gap-1" onClick={save} disabled={Boolean(action) || !editable}>
               <Save className="h-3.5 w-3.5" /> {action === "save" ? "저장 중..." : "저장"}
             </Button>
             <Button size="sm" variant="outline" className="gap-1" onClick={() => { setForm(null); setError(""); }} disabled={Boolean(action)}>

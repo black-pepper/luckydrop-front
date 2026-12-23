@@ -1,0 +1,415 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useMatch, useNavigate, useParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { Check, Clock, Pause, Send, Target, Trophy } from "lucide-react";
+import { ApiError, getParticipantContentDetail, verifyInvitation } from "@/api/client";
+import { getVersusChatReceipt, isVersusAccessError, sendVersusChat, versusQueryScope, voteVersus, type Match, type ParticipantAccess, type ParticipantState, type Side, type VersusInvitation } from "@/api/versus";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { TallyCards } from "@/components/vs/Arena";
+import CodeEntry from "@/components/vs/CodeEntry";
+import ResultsView from "@/components/vs/ResultsView";
+import { StreamNotice } from "@/components/vs/StreamNotice";
+import { useVersusCooldown } from "@/hooks/useVersusCooldown";
+import { useVersusStream } from "@/hooks/useVersusStream";
+import { getApiErrorMessage } from "@/lib/apiError";
+import { matchProgress, matchTitle, modeLabel, versusPath } from "@/lib/versus";
+import { readVersusSession, writeVersusSession } from "@/lib/versusSession";
+
+type Session = { id: string; code: string; detail: VersusInvitation; chatRequestId?: string };
+type RefreshState = (revision?: number) => Promise<ParticipantState | null>;
+type ErrorHandler = (error: unknown) => void;
+
+function PlayMatch({ access, match, state, active, refresh, onAccessError, onRateLimit, seconds,
+  chatSeconds, chatPending, receiptMessage, onChat }: {
+  access: ParticipantAccess; match: Match; state: ParticipantState; active: boolean; refresh: RefreshState;
+  onAccessError: ErrorHandler; onRateLimit: ErrorHandler; seconds: number; chatSeconds: number;
+  chatPending: boolean; receiptMessage: string;
+  onChat: (matchCode: string, body: string) => Promise<boolean>;
+}) {
+  const [body, setBody] = useState("");
+  const [error, setError] = useState("");
+  const [voting, setVoting] = useState(false);
+  const vote = useRef<AbortController | null>(null);
+  const chatSubmitting = useRef(false);
+  useEffect(() => () => vote.current?.abort(), []);
+  const closed = match.phase === "CLOSED";
+  const canVote = active && !seconds && !voting;
+  const canChat = active && state.side !== null && state.chatEnabled && !seconds && !chatSeconds && !chatPending;
+
+  async function choose(side: Side | null) {
+    if (!canVote || vote.current || state.side === side) return;
+    const controller = new AbortController();
+    vote.current = controller;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
+    const requestId = crypto.randomUUID();
+    setVoting(true);
+    setError("");
+    try {
+      const accepted = await voteVersus(access, match.matchCode, side, state.voteVersion, requestId, signal);
+      if (!controller.signal.aborted) await refresh(accepted.revision);
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      if (isVersusAccessError(failure)) onAccessError(failure);
+      else if (failure instanceof ApiError && failure.status < 500 && failure.status !== 409) {
+        onRateLimit(failure);
+        setError(getApiErrorMessage(failure, "선택을 저장하지 못했어요."));
+      } else {
+        const current = await refresh();
+        if (controller.signal.aborted) return;
+        if (!current) {
+          setError("선택을 확인하지 못했어요. 연결되면 최신 선택이 표시돼요.");
+        } else if (current.currentMatchCode !== match.matchCode || current.match?.phase !== "OPEN") {
+          setError("대결 상태가 바뀌었어요. 현재 화면을 확인해 주세요.");
+        } else if (current.voteVersion > state.voteVersion && current.lastRequestId === requestId) {
+          setError("");
+        } else {
+          setError("최신 선택을 확인했어요. 필요하면 다시 선택해 주세요.");
+        }
+      }
+    } finally {
+      vote.current = null;
+      if (!controller.signal.aborted) setVoting(false);
+    }
+  }
+
+  async function submitChat(event: React.FormEvent) {
+    event.preventDefault();
+    if (!canChat || chatSubmitting.current || !body.trim()) return;
+    chatSubmitting.current = true;
+    try {
+      if (await onChat(match.matchCode, body.trim())) setBody("");
+    } finally {
+      chatSubmitting.current = false;
+    }
+  }
+
+  return (
+    <>
+      <Card>
+        <CardContent className="p-5 sm:p-6">
+          <div className="mb-5 flex flex-wrap justify-between gap-2">
+            <Badge variant="outline">{matchProgress(state.mode, match)}</Badge>
+            <Badge variant="secondary">{closed ? "투표 마감" : state.status === "PAUSED" ? "중단" : "투표 진행 중"}</Badge>
+          </div>
+          <h2 className="mb-6 break-words text-center text-xl font-bold leading-relaxed">{matchTitle(state.mode, match)}</h2>
+          {closed && state.finalTally ? (
+            <div className="rounded-xl bg-muted/40 p-4">
+              <p className="mb-3 text-sm font-semibold">이번 대결 결과</p>
+              <TallyCards match={match} tally={state.finalTally} />
+              <p className="mt-3 text-center text-xs text-muted-foreground">다음 대결이 시작되면 화면이 자동으로 바뀌어요.</p>
+            </div>
+          ) : <>
+            <div className="grid grid-cols-2 gap-3">
+              {(["A", "B"] as const).map((side) => <button key={side} type="button" disabled={!canVote}
+                aria-pressed={state.side === side} onClick={() => void choose(side)}
+                className={`min-h-36 min-w-0 rounded-2xl border-2 p-4 text-left focus-visible:ring-2 focus-visible:ring-ring sm:p-5 ${state.side === side ? "border-primary" : "border-transparent"} ${side === "A" ? "bg-primary/10" : "bg-secondary/25"}`}>
+                <span className="text-xs text-muted-foreground">선택 {side}</span>
+                <p className="mt-3 break-words font-bold">{side === "A" ? match.a : match.b}</p>
+                <span className={`mt-4 flex items-center gap-1 text-xs font-semibold ${state.side === side ? "" : "invisible"}`}><Check className="h-3 w-3" /> 내 선택</span>
+              </button>)}
+            </div>
+            <p role="status" className="mt-5 text-center text-sm">{voting ? "선택 확인 중" : state.side ? `지금은 ${state.side}를 선택했어요.` : "두 선택지 중 하나를 골라 주세요."}</p>
+            <Button variant="ghost" disabled={state.side === null || !canVote} className="mt-2 w-full" onClick={() => void choose(null)}>선택 취소</Button>
+            <p className="mt-2 text-center text-xs text-muted-foreground">마감 전까지 선택을 바꿀 수 있어요.</p>
+          </>}
+          {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+        </CardContent>
+      </Card>
+      {match.phase === "OPEN" && <Card className="mt-4"><CardContent className="p-5">
+        <form onSubmit={(event) => void submitChat(event)}>
+          <Label htmlFor="vs-chat">내 선택에 한마디</Label>
+          <Textarea id="vs-chat" className="mt-3 resize-none" value={body} maxLength={80}
+            disabled={!active || state.side === null || !state.chatEnabled || chatPending}
+            onChange={(event) => setBody(event.target.value)}
+            placeholder={!state.chatEnabled ? "주최자가 채팅을 잠시 멈췄어요" : state.side ? "이 선택을 고른 이유가 있나요?" : "먼저 선택해 주세요"} />
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-muted-foreground">{body.length}/80 · 3초 간격</span>
+            <Button disabled={!canChat || !body.trim()} type="submit">
+              <Send /> {chatPending ? "전송 확인 중" : Math.max(chatSeconds, seconds) ? `${Math.max(chatSeconds, seconds)}초 후 전송` : "전송"}
+            </Button>
+          </div>
+        </form>
+      </CardContent></Card>}
+      {receiptMessage && <p role="status" className="mt-3 text-sm">{receiptMessage}</p>}
+    </>
+  );
+}
+
+function Joined({ access, nickname, results, initialRequestId, onLeave, onRevoked }: {
+  access: ParticipantAccess; nickname: string; results: boolean; initialRequestId?: string;
+  onLeave: () => void; onRevoked: ErrorHandler;
+}) {
+  const stream = useVersusStream(access);
+  const { state, phase, error, retry, refresh, reportAccessError } = stream;
+  const { seconds, onRateLimit } = useVersusCooldown();
+  const { seconds: chatSeconds, deferUntil } = useVersusCooldown();
+  const [receiptMessage, setReceiptMessage] = useState("");
+  const [chatPending, setChatPending] = useState(false);
+  const [receiptNeedsCheck, setReceiptNeedsCheck] = useState(Boolean(initialRequestId));
+  const pendingReceipt = useRef(initialRequestId);
+  const operation = useRef<AbortController | null>(null);
+  const queryClient = useQueryClient();
+  const contentCode = access.contentCode;
+  const path = versusPath(contentCode);
+
+  useEffect(() => () => {
+    operation.current?.abort();
+    const queryKey = versusQueryScope(access);
+    void queryClient.cancelQueries({ queryKey });
+    queryClient.removeQueries({ queryKey });
+  }, [access, queryClient]);
+  useEffect(() => {
+    if (phase === "denied") onRevoked(error);
+  }, [phase, error, onRevoked]);
+
+  const storeRequest = useCallback((requestId?: string) => {
+    pendingReceipt.current = requestId;
+    writeVersusSession(contentCode, { code: access.invitationCode, chatRequestId: requestId });
+    setReceiptNeedsCheck(Boolean(requestId));
+  }, [access.invitationCode, contentCode]);
+
+  const checkReceipt = useCallback(async (requestId: string, controller: AbortController) => {
+    try {
+      const receipt = await getVersusChatReceipt(access, requestId, AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]));
+      if (controller.signal.aborted) return false;
+      storeRequest(undefined);
+      setReceiptMessage(receipt.accepted ? "이야기를 보냈어요." : "전송을 확인하지 못했어요. 다시 보내려면 전송 버튼을 눌러 주세요.");
+      return receipt.accepted;
+    } catch (failure) {
+      if (controller.signal.aborted) return false;
+      if (isVersusAccessError(failure)) reportAccessError(failure);
+      onRateLimit(failure);
+      setReceiptNeedsCheck(true);
+      setReceiptMessage("전송 여부를 확인하지 못했어요.");
+      return false;
+    }
+  }, [access, reportAccessError, onRateLimit, storeRequest]);
+
+  const recoverReceipt = useCallback(async () => {
+    const requestId = pendingReceipt.current;
+    if (!requestId || operation.current || seconds) return;
+    const controller = new AbortController();
+    operation.current = controller;
+    setChatPending(true);
+    try {
+      await checkReceipt(requestId, controller);
+    } finally {
+      if (operation.current === controller) operation.current = null;
+      if (!controller.signal.aborted) setChatPending(false);
+    }
+  }, [checkReceipt, seconds]);
+
+  useEffect(() => {
+    if (initialRequestId && (phase === "connected" || phase === "completed" || phase === "waiting")) void recoverReceipt();
+  }, [initialRequestId, phase, recoverReceipt]);
+
+  async function chat(matchCode: string, body: string) {
+    if (operation.current || pendingReceipt.current || seconds || chatSeconds || phase !== "connected") return false;
+    const controller = new AbortController();
+    operation.current = controller;
+    const requestId = crypto.randomUUID();
+    storeRequest(requestId);
+    setChatPending(true);
+    setReceiptMessage("");
+    try {
+      const accepted = await sendVersusChat(access, matchCode, body, requestId, AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]));
+      if (controller.signal.aborted) return false;
+      storeRequest(undefined);
+      deferUntil(Date.parse(accepted.acceptedAt) + 3000);
+      setReceiptMessage("이야기를 보냈어요.");
+      return true;
+    } catch (failure) {
+      if (controller.signal.aborted) return false;
+      if (failure instanceof ApiError && failure.status < 500) {
+        storeRequest(undefined);
+        if (isVersusAccessError(failure)) reportAccessError(failure);
+        onRateLimit(failure);
+        if (failure.status === 409) void refresh();
+        setReceiptMessage(failure.errorCode === "VERSUS_CHAT_RATE_LIMIT"
+          ? "전송 간격이 지나면 다시 보내 주세요."
+          : getApiErrorMessage(failure, "이야기를 보내지 못했어요."));
+        return false;
+      }
+      return await checkReceipt(requestId, controller);
+    } finally {
+      if (operation.current === controller) operation.current = null;
+      if (!controller.signal.aborted) setChatPending(false);
+    }
+  }
+
+  const leave = () => {
+    operation.current?.abort();
+    onLeave();
+  };
+
+  if (phase === "denied") return <StreamNotice phase={phase} error={error} onRetry={retry} participant />;
+  return (
+    <>
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <span className="min-w-0 break-words text-sm font-semibold">{state?.nickname ?? nickname}님</span>
+        <Button variant="ghost" size="sm" onClick={leave}>새 코드 입력</Button>
+      </div>
+      <div className="space-y-4">
+        {phase === "reconnecting" && <Card><CardContent className="space-y-3 p-6 text-center">
+          <StreamNotice phase={phase} error={error} onRetry={retry} participant />
+          <p className="text-sm text-muted-foreground">선택은 유지돼요. 연결되면 현재 대결로 돌아가요.</p>
+        </CardContent></Card>}
+        {phase === "connecting" && <StreamNotice phase={phase} error={error} onRetry={retry} participant />}
+        {phase === "waiting" && <Card><CardContent className="p-10 text-center">
+          <Clock className="mx-auto mb-5 h-10 w-10 text-primary" />
+          <StreamNotice phase={phase} error={error} onRetry={retry} participant />
+        </CardContent></Card>}
+        {phase === "completed" && (results ? <ResultsView access={access} onFailure={onRevoked} onRateLimit={onRateLimit} coolingDown={seconds > 0} />
+          : <Card><CardContent className="p-8 text-center">
+            <Trophy className="mx-auto mb-5 h-10 w-10 text-primary" />
+            <h2 className="text-xl font-bold">게임이 끝났어요</h2>
+            <p className="mb-6 mt-3 text-sm text-muted-foreground">확정된 대결 결과와 이야기를 확인해 보세요.</p>
+            <Button asChild className="w-full"><Link to={`${path}/results`}>결과 보기</Link></Button>
+          </CardContent></Card>)}
+        {results && state && state.status !== "COMPLETED" && <div className="space-y-2 rounded-xl border bg-card p-4">
+          <p className="text-sm">게임이 끝나면 결과를 볼 수 있어요.</p>
+          <Link className="text-sm underline" to={path}>참여 화면</Link>
+        </div>}
+        {!results && state?.status === "READY" && phase === "connected" && <Card><CardContent className="p-10 text-center">
+          <Clock className="mx-auto mb-5 h-10 w-10 text-primary" />
+          <h2 className="text-xl font-bold">게임 시작을 기다려요</h2>
+          <p className="mt-3 text-sm text-muted-foreground">입장이 완료되었어요. 주최자가 시작하면 대결이 표시돼요.</p>
+        </CardContent></Card>}
+        {!results && state?.status === "PAUSED" && <div role="status" className="flex gap-3 rounded-xl border bg-muted p-4">
+          <Pause className="h-5 w-5 shrink-0" />
+          <div><p className="text-sm font-semibold">게임이 잠시 중단되었어요</p><p className="mt-1 text-xs text-muted-foreground">선택은 유지돼요. 재개를 기다려 주세요.</p></div>
+        </div>}
+        {!results && state?.match && state.status !== "COMPLETED" && (
+          <PlayMatch key={state.match.matchCode} access={access} match={state.match} state={state}
+            active={phase === "connected" && state.status === "IN_PROGRESS" && state.match.phase === "OPEN"}
+            refresh={refresh} onAccessError={reportAccessError} onRateLimit={onRateLimit} seconds={seconds} chatSeconds={chatSeconds}
+            chatPending={chatPending || receiptNeedsCheck} receiptMessage={receiptMessage} onChat={chat} />
+        )}
+        {receiptMessage && !state?.match && <p role="status" className="text-sm">{receiptMessage}</p>}
+        {receiptNeedsCheck && !chatPending && <Button variant="outline" disabled={seconds > 0} onClick={() => void recoverReceipt()}>전송 여부 다시 확인</Button>}
+      </div>
+    </>
+  );
+}
+
+function ParticipantPage({ contentCode }: { contentCode: string }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const results = Boolean(useMatch("/vs/:contentCode/results"));
+  const [invite, setInvite] = useState(() => new URLSearchParams(location.hash.slice(1)).get("code") ?? "");
+  const [title, setTitle] = useState("");
+  const [error, setError] = useState("");
+  const [session, setSession] = useState<Session | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const verification = useRef<AbortController | null>(null);
+  const { seconds, onRateLimit } = useVersusCooldown();
+  const access = useMemo<ParticipantAccess | null>(() => session ? {
+    role: "participant", contentCode, invitationCode: session.code, sessionId: session.id,
+  } : null, [contentCode, session]);
+
+  const verify = useCallback(async (input: string, restore = false) => {
+    if (verification.current) return;
+    const code = input.trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{1,100}$/.test(code)) {
+      setError("초대 코드의 형식을 확인해 주세요.");
+      return;
+    }
+    const controller = new AbortController();
+    verification.current = controller;
+    setVerifying(true);
+    setError("");
+    if (!restore) writeVersusSession(contentCode, null);
+    try {
+      const verified = await verifyInvitation(contentCode, code, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (verified.type !== "VERSUS") {
+        setError("VS 게임 초대 코드를 입력해 주세요.");
+        return;
+      }
+      const chatRequestId = restore ? readVersusSession(contentCode)?.chatRequestId : undefined;
+      writeVersusSession(contentCode, { code, chatRequestId });
+      setSession({ id: crypto.randomUUID(), code, detail: verified.detail, chatRequestId });
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      onRateLimit(failure);
+      if (isVersusAccessError(failure)) writeVersusSession(contentCode, null);
+      setError(getApiErrorMessage(failure, "초대 코드를 확인하지 못했어요. 다시 입력해 주세요."));
+    } finally {
+      if (verification.current === controller) verification.current = null;
+      if (!controller.signal.aborted) setVerifying(false);
+    }
+  }, [contentCode, onRateLimit]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void getParticipantContentDetail(contentCode, controller.signal).then((content) => {
+      if (!controller.signal.aborted && content.type === "VERSUS") setTitle(content.title);
+    }, () => {});
+    return () => controller.abort();
+  }, [contentCode]);
+
+  useEffect(() => {
+    if (!location.hash) return;
+    const incoming = new URLSearchParams(location.hash.slice(1)).get("code");
+    if (incoming === null) return;
+    writeVersusSession(contentCode, null);
+    verification.current?.abort();
+    verification.current = null;
+    navigate(location.pathname + location.search, { replace: true });
+    queueMicrotask(() => {
+      setVerifying(false);
+      setError("");
+      setSession(null);
+      setInvite(incoming);
+    });
+  }, [contentCode, location.hash, location.pathname, location.search, navigate]);
+
+  useEffect(() => {
+    const stored = invite ? null : readVersusSession(contentCode);
+    let cancelled = false;
+    if (stored) queueMicrotask(() => { if (!cancelled) void verify(stored.code, true); });
+    return () => {
+      cancelled = true;
+      verification.current?.abort();
+      verification.current = null;
+    };
+  }, [contentCode, invite, verify]);
+
+  const leave = useCallback(() => {
+    writeVersusSession(contentCode, null);
+    setSession(null);
+    setInvite("");
+    setError("");
+  }, [contentCode]);
+
+  const revoke = useCallback((failure: unknown) => {
+    leave();
+    onRateLimit(failure);
+    setError("이 초대 코드로 접근할 수 없어요. 주최자에게 확인해 주세요.");
+  }, [leave, onRateLimit]);
+
+  return (
+    <div className="min-h-screen bg-background">
+      <main className="mx-auto max-w-lg px-4 py-7">
+        <Link to="/" className="inline-flex items-center gap-1.5 text-sm font-bold"><Target className="h-4 w-4 text-primary" aria-hidden="true" /> LuckyDrop</Link>
+        <div className="mb-6 mt-7">
+          <Badge variant="outline" className="mb-3">{session ? modeLabel[session.detail.mode] : "VS 게임"}</Badge>
+          {title && <h1 className="break-words text-2xl font-extrabold leading-snug">{title}</h1>}
+        </div>
+        {access && session
+          ? <Joined key={access.sessionId} access={access} nickname={session.detail.nickname} results={results}
+              initialRequestId={session.chatRequestId} onLeave={leave} onRevoked={revoke} />
+          : <CodeEntry key={invite} initialCode={invite} error={error} pending={verifying} seconds={seconds} onEnter={(code) => { if (!seconds) void verify(code); }} />}
+      </main>
+    </div>
+  );
+}
+
+export default function Participant() {
+  const { contentCode = "" } = useParams();
+  return <ParticipantPage key={contentCode} contentCode={contentCode} />;
+}

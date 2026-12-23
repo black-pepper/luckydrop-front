@@ -9,6 +9,8 @@ const queryClient = new QueryClient();
 
 const Landing = lazy(() => import("./pages/Landing"));
 const Index = lazy(() => import("./pages/Index"));
+const VersusParticipant = lazy(() => import("./pages/vs/Participant"));
+const VersusMainScreen = lazy(() => import("./pages/vs/MainScreen"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Policy = lazy(() => import("./pages/Policy"));
 const Contact = lazy(() => import("./pages/Contact"));
@@ -40,6 +42,9 @@ const App = () => (
           <Routes>
             <Route path="/" element={<Landing />} />
             <Route path="/draw/:contentCode" element={<Index />} />
+            <Route path="/vs/:contentCode" element={<VersusParticipant />}>
+              <Route path="results" element={null} />
+            </Route>
             <Route path="/policy" element={<Policy />} />
             <Route path="/contact" element={<Contact />} />
 
@@ -54,6 +59,7 @@ const App = () => (
               <Route path="/manage/inquiries/new" element={<InquiryNew />} />
               <Route path="/manage/inquiries/:id" element={<InquiryDetail />} />
               <Route path="/manage/history" element={<ParticipationHistory />} />
+              <Route path="/manage/:contentCode/screen" element={<VersusMainScreen />} />
               <Route path="/manage/:contentCode" element={<ManageContent />} />
             </Route>
 
