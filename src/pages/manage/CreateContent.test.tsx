@@ -1,10 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
+import { MemoryRouter, Outlet, Route, Routes, useParams } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import CreateContent from "./CreateContent";
 
 vi.mock("@/lib/supabase", () => ({
-  supabase: { auth: { getSession: async () => ({ data: { session: { access_token: "fixture-session" } } }) } },
+  supabase: { auth: { getSession: async () => ({ data: { session: { access_token: "fixture-session", user: { id: "host" } } } }) } },
 }));
 
 afterEach(() => {
@@ -17,11 +17,14 @@ function Detail() {
 }
 
 function showCreateContent() {
+  const account = { userId: "host", signal: new AbortController().signal, version: 0 };
   render(
     <MemoryRouter initialEntries={["/manage/create"]}>
       <Routes>
-        <Route path="/manage/create" element={<CreateContent />} />
-        <Route path="/manage/:contentCode" element={<Detail />} />
+        <Route element={<Outlet context={{ account }} />}>
+          <Route path="/manage/create" element={<CreateContent />} />
+          <Route path="/manage/:contentCode" element={<Detail />} />
+        </Route>
       </Routes>
     </MemoryRouter>,
   );
@@ -222,4 +225,123 @@ it("leaves a failed DRAW request available for retry without a recovery lookup",
   expect(await screen.findByRole("alert")).toHaveTextContent("Connection lost");
   expect(button("생성하기")).toBeEnabled();
   expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/manage/contents", expect.objectContaining({ method: "POST" }));
+});
+
+function fillBalance() {
+  fireEvent.click(button("VS 게임"));
+  fill("콘텐츠 이름 (필수)", "  게임  ");
+  fill("질문 내용", "  메뉴  ");
+  fill("선택지 A", " 김밥 ");
+  fill("선택지 B", " 국수 ");
+}
+
+it("shares the content form across DRAW, MESSAGE, and VERSUS without showing wizard or invitation fields", () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  showCreateContent();
+  fill("콘텐츠 이름 (필수)", "같은 제목");
+  fill("설명 (선택)", "기존 설명");
+  const title = input("콘텐츠 이름 (필수)");
+  fireEvent.click(button("VS 게임"));
+
+  expect(screen.getByRole("heading", { name: "콘텐츠 생성" })).toBeVisible();
+  expect(button("VS 게임")).toHaveAttribute("aria-pressed", "true");
+  expect(input("콘텐츠 이름 (필수)")).toBe(title);
+  expect(button("밸런스 게임")).toBeVisible();
+  expect(button("이상형 월드컵")).toBeVisible();
+  expect(input("질문 내용")).toBeVisible();
+  expect(button("생성하기")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /이전|다음/ })).toBeNull();
+  expect(screen.queryByLabelText(/초대 코드|닉네임|설명|시작일|종료일/)).toBeNull();
+  fireEvent.click(button("질문 추가"));
+  expect(screen.getAllByLabelText("질문 내용")).toHaveLength(2);
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  fireEvent.click(button("메시지 뽑기"));
+  expect(input("콘텐츠 이름 (필수)")).toBe(title);
+  expect(input("참여 질문 (선택)")).toHaveValue("기존 설명");
+  expect(screen.queryByLabelText("질문 내용")).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each(["BALANCE", "WORLD_CUP"] as const)("validates and creates %s in the same form without invitation issuance", async (mode) => {
+  const fetch = vi.fn().mockResolvedValue(created());
+  vi.stubGlobal("fetch", fetch);
+  showCreateContent();
+  fillBalance();
+  if (mode === "BALANCE") {
+    fill("선택지 B", "김밥");
+    submit();
+    expect(input("선택지 B")).toHaveAttribute("aria-invalid", "true");
+    fill("선택지 B", " 국수 ");
+  } else {
+    fireEvent.click(button("이상형 월드컵"));
+    expect(screen.queryByLabelText("질문 내용")).toBeNull();
+    fireEvent.click(button("후보 2 삭제"));
+    submit();
+    expect(screen.getByText("후보를 2명 이상 추가해 주세요.")).toBeVisible();
+    fireEvent.click(button("후보 추가"));
+    fill("후보 1", " 게임 ");
+    fill("후보 2", " 영화 ");
+  }
+  expect(fetch).not.toHaveBeenCalled();
+  submit();
+
+  expect(await screen.findByRole("heading", { name: "NEW/CODE" })).toBeVisible();
+  const detail = mode === "BALANCE"
+    ? { mode, questions: [{ question: "메뉴", a: "김밥", b: "국수" }] }
+    : { mode, candidates: ["게임", "영화"] };
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/manage/contents", expect.objectContaining({
+    method: "POST",
+    headers: expect.objectContaining({ Authorization: "Bearer fixture-session" }),
+    body: JSON.stringify({ type: "VERSUS", title: "게임", detail }),
+  }));
+});
+
+it("prevents duplicate VS creation while pending and keeps API field errors in the same form", async () => {
+  let resolve: (response: Response) => void;
+  const pending = new Promise<Response>((finish) => { resolve = finish; });
+  const fetch = vi.fn().mockReturnValue(pending);
+  vi.stubGlobal("fetch", fetch);
+  showCreateContent();
+  fillBalance();
+  submit();
+  expect(input("질문 내용")).toBeDisabled();
+  fireEvent.submit(button("생성 중...").closest("form"));
+
+  resolve(Response.json({
+    success: false,
+    message: "선택지를 확인해 주세요.",
+    fieldErrors: { "detail.questions[0].b": "선택지를 확인해 주세요." },
+  }, { status: 400 }));
+  await waitFor(() => expect(button("생성하기")).toBeEnabled());
+  expect(input("선택지 B")).toHaveAttribute("aria-invalid", "true");
+  expect(input("선택지 B")).toHaveValue(" 국수 ");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("rechecks the contents list after a lost VS response and keeps the POST locked", async () => {
+  const recent = { code: "FOUND/CODE", title: "게임", type: "VERSUS", createdAt: new Date().toISOString() };
+  const ok = (data: unknown) => Response.json({ success: true, data });
+  const fetch = vi.fn()
+    .mockRejectedValueOnce(new TypeError("Connection lost"))
+    .mockResolvedValueOnce(ok([{ ...recent, code: "WRONG-TYPE", type: "MESSAGE" }]))
+    .mockResolvedValueOnce(ok([recent]));
+  vi.stubGlobal("fetch", fetch);
+  showCreateContent();
+  fillBalance();
+  submit();
+
+  expect(await screen.findByText(/같은 제목의 VS 게임을 찾지 못했습니다/)).toBeVisible();
+  expect(button("생성하기")).toBeDisabled();
+  expect(input("질문 내용")).toHaveValue("  메뉴  ");
+  fireEvent.submit(button("생성하기").closest("form"));
+  fireEvent.click(button("목록 다시 확인"));
+  const candidate = await screen.findByRole("link", { name: "게임 (FOUND/CODE)" });
+  expect(candidate).toHaveAttribute("href", "/manage/FOUND%2FCODE");
+  fireEvent.click(candidate);
+  expect(await screen.findByRole("heading", { name: "FOUND/CODE" })).toBeVisible();
+  expect(fetch.mock.calls.map(([url, options]) => [url, options.method ?? "GET"])).toEqual([
+    ["/api/manage/contents", "POST"], ["/api/manage/contents", "GET"], ["/api/manage/contents", "GET"],
+  ]);
 });

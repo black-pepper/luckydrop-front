@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ManageContentResponse } from "@/api/types";
 import type { HostState, MainState, Match, ParticipantState } from "@/api/versus";
 import { writeVersusSession } from "@/lib/versusSession";
-import CreateVs from "./CreateVs";
+import CreateContent from "@/pages/manage/CreateContent";
+import ManageContent from "@/pages/manage/ManageContent";
 import MainScreen from "./MainScreen";
 import ManageVs from "./ManageVs";
 import Participant from "./Participant";
@@ -50,8 +51,8 @@ function renderRoute(path: string, page: "participant" | "main" | "host" | "crea
             {page === "main" && <Route path="/manage/:contentCode/screen" element={<MainScreen />} />}
             {page === "host" && <Route path="/manage/:contentCode" element={<ManageVs content={content} onUpdated={() => {}} />} />}
             {page === "create" && <>
-              <Route path="/manage/create" element={<CreateVs onBack={() => {}} />} />
-              <Route path="/manage/game" element={<h1>생성 성공</h1>} />
+              <Route path="/manage/create" element={<CreateContent />} />
+              <Route path="/manage/:contentCode" element={<ManageContent />} />
             </>}
           </Route>
         </Routes>
@@ -196,39 +197,50 @@ it("confirms the final match and sends COMPLETE without a NEXT request", async (
   expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/actions"))).toHaveLength(1);
 });
 
-it("rechecks invitations after partial failure, issuing only the missing code without re-creating the game", async () => {
-  let firstIssue = true;
+it("creates the VS game first and issues an invitation from its manage route", async () => {
+  const live = stream();
+  const ready = { ...host, status: "READY", schedule: [], currentMatchCode: undefined };
+  const issued = { id: 1, code: "PLAYER", name: "참여자", active: true };
+  let invitations: typeof issued[] = [];
   const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
-    if (path.endsWith("/batch")) {
-      if (firstIssue) {
-        firstIssue = false;
-        throw new TypeError("response lost");
+    const method = options?.method ?? "GET";
+    if (path === "/api/manage/contents" && method === "POST") return ok(content);
+    if (path === "/api/manage/contents/game") return ok(content);
+    if (path.endsWith("/events")) return live.response;
+    if (path.endsWith("/state")) return ok(ready);
+    if (path.endsWith("/invitation-codes")) {
+      if (method === "POST") {
+        expect(JSON.parse(String(options?.body))).toMatchObject({ code: "PLAYER", name: "참여자" });
+        expect(JSON.parse(String(options?.body))).not.toHaveProperty("allowedDrawCount");
+        invitations = [issued];
+        return ok(issued);
       }
-      expect(JSON.parse(String(options?.body))).toEqual({ invitationCodes: [{ code: "SECOND", name: "두 번째" }] });
-      return ok([]);
+      return ok(invitations);
     }
-    if (path.endsWith("/invitation-codes")) return ok([{ code: "FIRST", name: "첫 번째" }]);
-    expect(JSON.parse(String(options?.body))).toEqual({ type: "VERSUS", title: "경기",
-      detail: { mode: "BALANCE", questions: [{ question: "메뉴", a: "김밥", b: "국수" }] } });
-    return ok(content);
+    throw new Error(path);
   });
   vi.stubGlobal("fetch", fetcher);
   renderRoute("/manage/create", "create");
-  fireEvent.change(screen.getByLabelText("콘텐츠 제목"), { target: { value: "경기" } });
-  fireEvent.click(screen.getByRole("button", { name: "다음" }));
+  fireEvent.click(screen.getByRole("button", { name: "VS 게임" }));
+  fireEvent.change(screen.getByLabelText("콘텐츠 이름 (필수)"), { target: { value: "경기" } });
   fireEvent.change(screen.getByLabelText("질문 내용"), { target: { value: "메뉴" } });
   fireEvent.change(screen.getByLabelText("선택지 A"), { target: { value: "김밥" } });
   fireEvent.change(screen.getByLabelText("선택지 B"), { target: { value: "국수" } });
-  fireEvent.click(screen.getByRole("button", { name: "다음" }));
-  fireEvent.click(screen.getByRole("button", { name: "코드 추가" }));
-  fireEvent.click(screen.getByRole("button", { name: "코드 추가" }));
-  screen.getAllByLabelText("코드", { exact: true }).forEach((field, index) => fireEvent.change(field, { target: { value: ["FIRST", "SECOND"][index] } }));
-  screen.getAllByLabelText("닉네임").forEach((field, index) => fireEvent.change(field, { target: { value: ["첫 번째", "두 번째"][index] } }));
-  fireEvent.click(screen.getByRole("button", { name: "완료" }));
-  fireEvent.click(await screen.findByRole("button", { name: "미발급 코드 다시 발급" }));
-  expect(await screen.findByRole("heading", { name: "생성 성공" })).toBeVisible();
-  expect(fetcher.mock.calls.filter(([path]) => path === "/api/manage/contents")).toHaveLength(1);
-  expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/batch"))).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "생성하기" }));
+
+  expect(await screen.findByRole("heading", { name: "게임 제목" })).toBeVisible();
+  expect(fetcher.mock.calls.some(([path]) => path.includes("/invitation-codes"))).toBe(false);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "초대 코드" }), { button: 0 });
+  await waitFor(() => expect(screen.getByRole("button", { name: "추가" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "추가" }));
+  fireEvent.change(screen.getByLabelText("코드", { exact: true }), { target: { value: "PLAYER" } });
+  fireEvent.change(screen.getByLabelText("닉네임 (필수)"), { target: { value: "참여자" } });
+  fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+  expect(await screen.findByText("초대 코드를 추가했습니다.")).toBeVisible();
+  expect(screen.getByText("PLAYER", { exact: true })).toBeVisible();
+  const writes = fetcher.mock.calls.filter(([, options]) => options?.method === "POST");
+  expect(writes.map(([path]) => path)).toEqual(["/api/manage/contents", "/api/manage/contents/game/invitation-codes"]);
 });
 
 it("locks on EOF and clears the participant snapshot when the state recheck confirms revocation", async () => {

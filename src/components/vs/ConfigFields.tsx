@@ -12,15 +12,17 @@ export function ConfigError({ message }: { message?: string }) {
 }
 
 export function ModeFields({ mode, onChange }: { mode: VersusMode; onChange: (mode: VersusMode) => void }) {
+  const id = useId();
   return (
     <fieldset>
       <legend className="text-sm font-medium">게임 모드</legend>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         {(["BALANCE", "WORLD_CUP"] as const).map((option) => (
           <button key={option} type="button" aria-pressed={mode === option} onClick={() => onChange(option)}
+            aria-labelledby={`${id}-${option}`} aria-describedby={`${id}-${option}-help`}
             className={`rounded-xl border p-4 text-left ${mode === option ? "border-primary bg-primary/5" : "bg-card"}`}>
-            <span className="block font-semibold">{modeLabel[option]}</span>
-            <span className="mt-1 block text-xs text-muted-foreground">
+            <span id={`${id}-${option}`} className="block font-semibold">{modeLabel[option]}</span>
+            <span id={`${id}-${option}-help`} className="mt-1 block text-xs text-muted-foreground">
               {option === "BALANCE" ? "질문마다 두 선택지 중 하나를 선택합니다." : "후보들을 단판 토너먼트로 비교합니다."}
             </span>
           </button>
@@ -45,7 +47,7 @@ export default function ConfigFields({ config, onChange, errors = {}, locked = f
       <div className="space-y-4">
         <div className="flex justify-between gap-3">
           <h2 className="font-semibold">후보 {candidates.length}명</h2>
-          <Button variant="outline" size="sm" disabled={locked} onClick={() => set([...candidates, ""])}><Plus />후보 추가</Button>
+          <Button type="button" variant="outline" size="sm" disabled={locked} onClick={() => set([...candidates, ""])}><Plus />후보 추가</Button>
         </div>
         <p className="text-xs text-muted-foreground">후보를 2명 이상 등록합니다. 게임을 시작하면 서버가 대진을 구성합니다.</p>
         <ConfigError message={errors.candidates} />
@@ -57,7 +59,7 @@ export default function ConfigFields({ config, onChange, errors = {}, locked = f
                 <Input aria-label={`후보 ${index + 1}`} value={candidate} maxLength={40} placeholder="후보명 (최대 40자)" disabled={locked}
                   aria-invalid={Boolean(errors[`candidates[${index}]`])}
                   onChange={(event) => set(candidates.map((value, i) => i === index ? event.target.value : value))} />
-                <Button variant="ghost" size="icon" disabled={locked} aria-label={`후보 ${index + 1} 삭제`}
+                <Button type="button" variant="ghost" size="icon" disabled={locked} aria-label={`후보 ${index + 1} 삭제`}
                   onClick={() => set(candidates.filter((_, i) => i !== index))}><Trash2 className="text-destructive" /></Button>
               </div>
               <ConfigError message={errors[`candidates[${index}]`]} />
@@ -79,7 +81,7 @@ export default function ConfigFields({ config, onChange, errors = {}, locked = f
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="font-semibold">질문 {questions.length}개</h2>
-        <Button variant="outline" size="sm" disabled={locked} onClick={() => set([...questions, { question: "", a: "", b: "" }])}>
+        <Button type="button" variant="outline" size="sm" disabled={locked} onClick={() => set([...questions, { question: "", a: "", b: "" }])}>
           <Plus /> 질문 추가
         </Button>
       </div>
@@ -94,9 +96,9 @@ export default function ConfigFields({ config, onChange, errors = {}, locked = f
               <summary className="cursor-pointer break-words text-sm font-medium">질문 {index + 1} · {question.question || "새 질문"}</summary>
               <div className="mt-4 space-y-3">
                 <div className="flex justify-end gap-1">
-                  <Button variant="ghost" size="icon" disabled={locked || index === 0} aria-label={`질문 ${index + 1} 위로`} onClick={() => move(index, -1)}><ArrowUp /></Button>
-                  <Button variant="ghost" size="icon" disabled={locked || index === questions.length - 1} aria-label={`질문 ${index + 1} 아래로`} onClick={() => move(index, 1)}><ArrowDown /></Button>
-                  <Button variant="ghost" size="icon" disabled={locked} aria-label={`질문 ${index + 1} 삭제`} onClick={() => set(questions.filter((_, i) => i !== index))}><Trash2 className="text-destructive" /></Button>
+                  <Button type="button" variant="ghost" size="icon" disabled={locked || index === 0} aria-label={`질문 ${index + 1} 위로`} onClick={() => move(index, -1)}><ArrowUp /></Button>
+                  <Button type="button" variant="ghost" size="icon" disabled={locked || index === questions.length - 1} aria-label={`질문 ${index + 1} 아래로`} onClick={() => move(index, 1)}><ArrowDown /></Button>
+                  <Button type="button" variant="ghost" size="icon" disabled={locked} aria-label={`질문 ${index + 1} 삭제`} onClick={() => set(questions.filter((_, i) => i !== index))}><Trash2 className="text-destructive" /></Button>
                 </div>
                 <Label htmlFor={id}>질문 내용</Label>
                 <Textarea id={id} maxLength={80} disabled={locked} value={question.question} aria-invalid={Boolean(errors[fields[0]])}
