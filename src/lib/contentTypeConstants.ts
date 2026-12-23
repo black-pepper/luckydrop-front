@@ -3,7 +3,7 @@ export type ContentType = "DRAW" | "MESSAGE" | "VERSUS";
 export const CONTENT_TYPE_LABEL_MAP: Record<ContentType, string> = {
   DRAW: "뽑기",
   MESSAGE: "메시지 뽑기",
-  VERSUS: "VS 게임",
+  VERSUS: "라이브 게임",
 };
 
 export const CONTENT_TYPE_COLOR_MAP: Record<ContentType, string> = {

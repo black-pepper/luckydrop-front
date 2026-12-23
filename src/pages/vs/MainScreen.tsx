@@ -1,4 +1,4 @@
-import { Eye, Pause, Target } from "lucide-react";
+import { Pause } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { getParticipantContentDetail } from "@/api/client";
@@ -26,12 +26,6 @@ function Screen({ contentCode }: { contentCode: string }) {
   const match = state?.match;
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b bg-card/80">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-5 sm:px-8">
-          <span className="inline-flex items-center gap-1.5 font-bold tracking-tight"><Target className="h-4 w-4 text-primary" aria-hidden="true" /> LuckyDrop <span className="ml-2 font-normal text-muted-foreground">VS</span></span>
-          <Badge variant="outline" className="gap-1"><Eye className="h-3 w-3" /> 읽기 전용</Badge>
-        </div>
-      </header>
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-8 sm:py-10">
         <StreamNotice phase={phase} error={error} onRetry={retry} />
         {state && <>

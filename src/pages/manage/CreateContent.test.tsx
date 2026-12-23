@@ -228,7 +228,7 @@ it("leaves a failed DRAW request available for retry without a recovery lookup",
 });
 
 function fillBalance() {
-  fireEvent.click(button("VS 게임"));
+  fireEvent.click(button("라이브 게임"));
   fill("콘텐츠 이름 (필수)", "  게임  ");
   fill("질문 내용", "  메뉴  ");
   fill("선택지 A", " 김밥 ");
@@ -242,10 +242,10 @@ it("shares the content form across DRAW, MESSAGE, and VERSUS without showing wiz
   fill("콘텐츠 이름 (필수)", "같은 제목");
   fill("설명 (선택)", "기존 설명");
   const title = input("콘텐츠 이름 (필수)");
-  fireEvent.click(button("VS 게임"));
+  fireEvent.click(button("라이브 게임"));
 
   expect(screen.getByRole("heading", { name: "콘텐츠 생성" })).toBeVisible();
-  expect(button("VS 게임")).toHaveAttribute("aria-pressed", "true");
+  expect(button("라이브 게임")).toHaveAttribute("aria-pressed", "true");
   expect(input("콘텐츠 이름 (필수)")).toBe(title);
   expect(button("밸런스 게임")).toBeVisible();
   expect(button("이상형 월드컵")).toBeVisible();
@@ -337,7 +337,7 @@ it("rechecks the contents list after a lost VS response and keeps the POST locke
   fillBalance();
   submit();
 
-  expect(await screen.findByText(/같은 제목의 VS 게임을 찾지 못했습니다/)).toBeVisible();
+  expect(await screen.findByText(/같은 제목의 라이브 게임을 찾지 못했습니다/)).toBeVisible();
   expect(button("생성하기")).toBeDisabled();
   expect(input("질문 내용")).toHaveValue("  메뉴  ");
   fireEvent.submit(button("생성하기").closest("form"));

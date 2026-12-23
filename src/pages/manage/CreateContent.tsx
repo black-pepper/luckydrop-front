@@ -14,13 +14,13 @@ import ConfigFields, { ModeFields } from "@/components/vs/ConfigFields";
 import { useManageProfile } from "@/hooks/useManageProfile";
 import { normalizeVersusConfig, validateVersusConfig } from "@/lib/versus";
 import { getManageApiErrorMessage, getManageFormErrorMessage, isUncertainWrite } from "@/lib/apiError";
-import type { ContentType } from "@/lib/contentTypeConstants";
+import { CONTENT_TYPE_LABEL_MAP, type ContentType } from "@/lib/contentTypeConstants";
 import { dateTimeInputValue, isInvalidPeriod } from "@/lib/dateTimeInput";
 import { getErrorMessage } from "@/lib/utils";
 
 const typeOptions: { value: ContentType; label: string; icon: ReactNode; desc: string }[] = [
   { value: "DRAW", label: "뽑기", icon: <Gift className="h-7 w-7" />, desc: "보상을 설정하고 참여자가 뽑기" },
-  { value: "VERSUS", label: "VS 게임", icon: <Swords className="h-7 w-7" />, desc: "밸런스 게임과 이상형 월드컵 진행" },
+  { value: "VERSUS", label: CONTENT_TYPE_LABEL_MAP.VERSUS, icon: <Swords className="h-7 w-7" />, desc: "밸런스 게임과 이상형 월드컵 진행" },
   { value: "MESSAGE", label: "메시지 뽑기", icon: <MessageSquare className="h-7 w-7" />, desc: "참여자가 보낸 메시지를 한 장씩 뽑기" },
 ];
 
@@ -276,10 +276,10 @@ const CreateContent = () => {
               ? "목록을 갱신하지 못했습니다. 내 콘텐츠에서 생성 여부를 확인해 주세요."
               : recovery.candidates.length
                 ? isVersus
-                  ? "최근 생성된 같은 제목의 VS 게임이 있습니다. 상세에서 확인해 주세요."
+                  ? `최근 생성된 같은 제목의 ${CONTENT_TYPE_LABEL_MAP.VERSUS}이 있습니다. 상세에서 확인해 주세요.`
                   : "최근 생성된 동일한 내용의 이벤트가 있습니다. 상세에서 확인해 주세요."
                 : isVersus
-                  ? "최근 생성된 같은 제목의 VS 게임을 찾지 못했습니다. 내 콘텐츠에서 다시 확인해 주세요."
+                  ? `최근 생성된 같은 제목의 ${CONTENT_TYPE_LABEL_MAP.VERSUS}을 찾지 못했습니다. 내 콘텐츠에서 다시 확인해 주세요.`
                   : "갱신된 목록에서 최근 생성된 동일한 이벤트를 찾지 못했습니다. 내 콘텐츠에서 다시 확인해 주세요."}</p>
             {recovery.candidates?.map((item) => (
               <Link className="block underline" key={item.code} to={`/manage/${encodeURIComponent(item.code)}`}>

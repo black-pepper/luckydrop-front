@@ -16,6 +16,7 @@ import { StreamNotice } from "@/components/vs/StreamNotice";
 import { useVersusCooldown } from "@/hooks/useVersusCooldown";
 import { useVersusStream } from "@/hooks/useVersusStream";
 import { getApiErrorMessage } from "@/lib/apiError";
+import { CONTENT_TYPE_LABEL_MAP } from "@/lib/contentTypeConstants";
 import { matchProgress, matchTitle, modeLabel, versusPath } from "@/lib/versus";
 import { readVersusSession, writeVersusSession } from "@/lib/versusSession";
 
@@ -328,7 +329,7 @@ function ParticipantPage({ contentCode }: { contentCode: string }) {
       const verified = await verifyInvitation(contentCode, code, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (verified.type !== "VERSUS") {
-        setError("VS 게임 초대 코드를 입력해 주세요.");
+        setError(`${CONTENT_TYPE_LABEL_MAP.VERSUS} 초대 코드를 입력해 주세요.`);
         return;
       }
       const chatRequestId = restore ? readVersusSession(contentCode)?.chatRequestId : undefined;
@@ -398,7 +399,7 @@ function ParticipantPage({ contentCode }: { contentCode: string }) {
       <main className="mx-auto max-w-lg px-4 py-7">
         <Link to="/" className="inline-flex items-center gap-1.5 text-sm font-bold"><Target className="h-4 w-4 text-primary" aria-hidden="true" /> LuckyDrop</Link>
         <div className="mb-6 mt-7">
-          <Badge variant="outline" className="mb-3">{session ? modeLabel[session.detail.mode] : "VS 게임"}</Badge>
+          <Badge variant="outline" className="mb-3">{session ? modeLabel[session.detail.mode] : CONTENT_TYPE_LABEL_MAP.VERSUS}</Badge>
           {title && <h1 className="break-words text-2xl font-extrabold leading-snug">{title}</h1>}
         </div>
         {access && session

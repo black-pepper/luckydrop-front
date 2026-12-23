@@ -143,6 +143,7 @@ describe("VS 참여", () => {
     vi.stubGlobal("fetch", fetcher);
     renderRoute("/vs/game#code=FROM-LINK", "participant");
     expect(await screen.findByLabelText("초대 코드", { exact: true })).toHaveValue("FROM-LINK");
+  expect(screen.getByText("라이브 게임", { exact: true })).toBeVisible();
     await waitFor(() => expect(sessionStorage.getItem("luckydrop:versus:game")).toBeNull());
     expect(fetcher.mock.calls).toHaveLength(1);
   });
@@ -162,6 +163,9 @@ it("drops live names on close and highlights the winning side even when candidat
   vi.stubGlobal("fetch", fetcher);
   renderRoute("/manage/game/screen", "main");
   expect(await screen.findAllByText("공통 이름")).toHaveLength(2);
+  expect(screen.queryByRole("banner")).not.toBeInTheDocument();
+  expect(screen.getByRole("main")).toContainElement(await screen.findByRole("heading", { name: "게임 제목" }));
+  expect(screen.getByRole("main")).toContainElement(screen.getByText("진행 중", { exact: true }));
   await act(async () => live.events("snapshot", liveState));
   expect(screen.getAllByText("참여자")).toHaveLength(2);
   await act(async () => live.events("state", { ...base, mode: "WORLD_CUP", revision: 2, match: { ...tiedNames, phase: "CLOSED" },
@@ -221,7 +225,7 @@ it("creates the VS game first and issues an invitation from its manage route", a
   });
   vi.stubGlobal("fetch", fetcher);
   renderRoute("/manage/create", "create");
-  fireEvent.click(screen.getByRole("button", { name: "VS 게임" }));
+  fireEvent.click(screen.getByRole("button", { name: "라이브 게임" }));
   fireEvent.change(screen.getByLabelText("콘텐츠 이름 (필수)"), { target: { value: "경기" } });
   fireEvent.change(screen.getByLabelText("질문 내용"), { target: { value: "메뉴" } });
   fireEvent.change(screen.getByLabelText("선택지 A"), { target: { value: "김밥" } });
