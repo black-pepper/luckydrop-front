@@ -143,10 +143,10 @@ function Joined({ access, nickname, results, initialRequestId, onLeave, onRevoke
   access: ParticipantAccess; nickname: string; results: boolean; initialRequestId?: string;
   onLeave: () => void; onRevoked: ErrorHandler;
 }) {
-  const stream = useVersusStream(access);
+  const stream = useVersusStream(access, !results);
   const { state, phase, error, retry, refresh, reportAccessError } = stream;
   const { seconds, onRateLimit } = useVersusCooldown();
-  const { seconds: chatSeconds, deferUntil } = useVersusCooldown();
+  const { seconds: chatSeconds, deferUntil, onRateLimit: onChatRateLimit } = useVersusCooldown();
   const [receiptMessage, setReceiptMessage] = useState("");
   const [chatPending, setChatPending] = useState(false);
   const [receiptNeedsCheck, setReceiptNeedsCheck] = useState(Boolean(initialRequestId));
@@ -204,7 +204,7 @@ function Joined({ access, nickname, results, initialRequestId, onLeave, onRevoke
   }, [checkReceipt, seconds]);
 
   useEffect(() => {
-    if (initialRequestId && (phase === "connected" || phase === "completed" || phase === "waiting")) void recoverReceipt();
+    if (initialRequestId && (phase === "connected" || phase === "completed" || phase === "waiting" || phase === "idle")) void recoverReceipt();
   }, [initialRequestId, phase, recoverReceipt]);
 
   async function chat(matchCode: string, body: string) {
@@ -227,7 +227,8 @@ function Joined({ access, nickname, results, initialRequestId, onLeave, onRevoke
       if (failure instanceof ApiError && failure.status < 500) {
         storeRequest(undefined);
         if (isVersusAccessError(failure)) reportAccessError(failure);
-        onRateLimit(failure);
+        if (failure.errorCode === "VERSUS_CHAT_RATE_LIMIT") onChatRateLimit(failure);
+        else onRateLimit(failure);
         if (failure.status === 409) void refresh();
         setReceiptMessage(failure.errorCode === "VERSUS_CHAT_RATE_LIMIT"
           ? "전송 간격이 지나면 다시 보내 주세요."
@@ -259,7 +260,7 @@ function Joined({ access, nickname, results, initialRequestId, onLeave, onRevoke
           <p className="text-sm text-muted-foreground">선택은 유지돼요. 연결되면 현재 대결로 돌아가요.</p>
         </CardContent></Card>}
         {phase === "connecting" && <StreamNotice phase={phase} error={error} onRetry={retry} participant />}
-        {phase === "waiting" && <Card><CardContent className="p-10 text-center">
+        {phase === "waiting" && !results && <Card><CardContent className="p-10 text-center">
           <Clock className="mx-auto mb-5 h-10 w-10 text-primary" />
           <StreamNotice phase={phase} error={error} onRetry={retry} participant />
         </CardContent></Card>}

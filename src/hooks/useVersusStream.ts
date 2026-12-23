@@ -3,11 +3,11 @@ import { ApiError } from "@/api/client";
 import { getVersusState, isVersusAccessError, openVersusEvents, type StateForRole, type VersusAccess } from "@/api/versus";
 import { acceptVersusRevision, readVersusEvents } from "@/lib/versusEvents";
 
-type Connection = "connecting" | "connected" | "reconnecting" | "waiting" | "completed" | "denied";
+type Connection = "connecting" | "connected" | "reconnecting" | "waiting" | "completed" | "denied" | "idle";
 type View<T> = { phase: Connection; state: T | null; error?: unknown };
 const initialView = { phase: "connecting", state: null } as const;
 
-export function useVersusStream<A extends VersusAccess>(access: A) {
+export function useVersusStream<A extends VersusAccess>(access: A, subscribe = true) {
   type State = StateForRole[A["role"]];
   const [view, setView] = useState<View<State>>(initialView);
   const [attempt, setAttempt] = useState(0);
@@ -68,6 +68,10 @@ export function useVersusStream<A extends VersusAccess>(access: A) {
         if (activeSignal.aborted) return;
         apply.current(state);
         if (terminal()) return;
+        if (!subscribe) {
+          update("idle");
+          return;
+        }
         const response = await openVersusEvents(access, activeSignal);
         await readVersusEvents(response, activeSignal, ({ type, data }) => {
           if (activeSignal.aborted) return;
@@ -97,7 +101,7 @@ export function useVersusStream<A extends VersusAccess>(access: A) {
       clearTimeout(timer);
       if (owner.current === controller) owner.current = null;
     };
-  }, [access, attempt]);
+  }, [access, attempt, subscribe]);
 
   const refresh = useCallback(async (minimumRevision?: number) => {
     const signal = owner.current?.signal;

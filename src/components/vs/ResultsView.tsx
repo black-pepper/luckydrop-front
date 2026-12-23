@@ -126,7 +126,7 @@ export default function ResultsView({ access, onFailure, onRateLimit, coolingDow
         <p className="text-sm text-muted-foreground">최종 우승자</p><h3 className="mt-2 break-words text-3xl font-bold">{result.champion}</h3>
       </CardContent></Card>}
       {result.mode === "WORLD_CUP" && rounds.length > 0 && <Card><CardContent className="p-5">
-        <h3 className="mb-4 font-semibold">전체 대진표</h3>
+        <h3 className="mb-4 font-semibold">확정 대진표</h3>
         <div className="flex gap-4 overflow-x-auto pb-3">
           {rounds.map((round) => (
             <div key={round} className="w-48 shrink-0 space-y-3">

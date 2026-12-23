@@ -16,10 +16,15 @@ export async function readVersusEvents(
   let data: string[] = [];
   const cancel = () => void reader.cancel().catch(() => {});
   signal.addEventListener("abort", cancel, { once: true });
+  // DEV sends heartbeats every five seconds, including when game state is unchanged.
+  const heartbeatTimeout = 20000;
+  let timer = setTimeout(cancel, heartbeatTimeout);
   try {
     while (!signal.aborted) {
       const chunk = await reader.read();
       if (chunk.done) break;
+      clearTimeout(timer);
+      timer = setTimeout(cancel, heartbeatTimeout);
       buffer += decoder.decode(chunk.value, { stream: true });
       let newline = buffer.indexOf("\n");
       while (newline >= 0 && !signal.aborted) {
@@ -40,6 +45,7 @@ export async function readVersusEvents(
       }
     }
   } finally {
+    clearTimeout(timer);
     signal.removeEventListener("abort", cancel);
     await reader.cancel().catch(() => {});
     reader.releaseLock();

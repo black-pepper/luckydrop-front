@@ -284,3 +284,17 @@ it("restores a verified code by re-verifying before showing the participant's re
   expect(fetcher.mock.calls.some(([path]) => path.includes("/chats?"))).toBe(false);
   expect(fetcher.mock.calls.some(([path]) => path.endsWith("/events"))).toBe(false);
 });
+
+it("does not register a participant stream when a verified code opens results before completion", async () => {
+  writeVersusSession(content.code, { code: "RESTORED" });
+  const fetcher = vi.fn(async (path: string) => {
+    if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: participant });
+    if (path.endsWith("/state")) return ok(participant);
+    if (path.endsWith("/events") || path.endsWith("/results")) throw new Error(path);
+    return ok(content);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  renderRoute("/vs/game/results", "participant");
+  expect(await screen.findByText("게임이 끝나면 결과를 볼 수 있어요.")).toBeVisible();
+  expect(fetcher.mock.calls.some(([path]) => path.endsWith("/events") || path.endsWith("/results"))).toBe(false);
+});
