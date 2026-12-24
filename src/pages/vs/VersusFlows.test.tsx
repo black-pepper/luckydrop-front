@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import App from "@/App";
 import type { ManageContentResponse } from "@/api/types";
 import type { HostState, MainState, Match, ParticipantState } from "@/api/versus";
 import { writeVersusSession } from "@/lib/versusSession";
@@ -174,6 +175,9 @@ it("drops live names on close and highlights the winning side even when candidat
   expect(screen.getByLabelText("B 진영")).toHaveTextContent("75%");
   expect(screen.getByLabelText("B 진영")).toHaveTextContent("우승");
   expect(screen.getByLabelText("A 진영")).not.toHaveTextContent("우승");
+  await act(async () => live.events("state", { ...liveState, revision: 3, status: "COMPLETED" }));
+  expect(screen.getByText("게임이 종료되었습니다.")).toBeVisible();
+  expect(live.cancel).toHaveBeenCalledOnce();
 });
 
 it("confirms the final match and sends COMPLETE without a NEXT request", async () => {
@@ -188,6 +192,7 @@ it("confirms the final match and sends COMPLETE without a NEXT request", async (
       current = { ...closed, revision: 2, status: "COMPLETED" };
       return ok({ revision: 2, status: "COMPLETED" });
     }
+    if (path.endsWith("/results")) return ok({ mode: "BALANCE", matches: [], bracketSize: null, champion: null });
     throw new Error(path);
   });
   vi.stubGlobal("fetch", fetcher);
@@ -198,7 +203,10 @@ it("confirms the final match and sends COMPLETE without a NEXT request", async (
   fireEvent.click(end);
   fireEvent.click(await screen.findByRole("button", { name: "종료" }));
   expect(await screen.findByRole("heading", { name: "게임 종료" })).toBeVisible();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "결과" }), { button: 0 });
+  expect(await screen.findByRole("heading", { name: "게임 결과" })).toBeVisible();
   expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/actions"))).toHaveLength(1);
+  expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/events"))).toHaveLength(1);
 });
 
 it("creates the VS game first and issues an invitation from its manage route", async () => {
@@ -272,6 +280,54 @@ it("locks on EOF and clears the participant snapshot when the state recheck conf
   expect(sessionStorage.getItem("luckydrop:versus:game")).toBeNull();
 });
 
+
+it("keeps results after the participant route revalidates the completed revision", async () => {
+  const live = stream();
+  const completed = { ...participant, status: "COMPLETED", revision: 2 } satisfies ParticipantState;
+  let stateReads = 0;
+  let finishRevalidation!: (response: Response) => void;
+  const revalidation = new Promise<Response>((resolve) => { finishRevalidation = resolve; });
+  const fetcher = vi.fn(async (path: string) => {
+    if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: participant });
+    if (path.endsWith("/state")) {
+      stateReads += 1;
+      if (stateReads === 2) return revalidation;
+      return ok(stateReads === 1 ? participant : completed);
+    }
+    if (path.endsWith("/events")) return live.response;
+    if (path.endsWith("/results")) return ok({ mode: "BALANCE", matches: [], bracketSize: null, champion: null });
+    return ok(content);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const previousPath = window.location.pathname;
+  window.history.replaceState(null, "", "/vs/game");
+  const view = render(<App />);
+  try {
+    await enter();
+    await waitFor(() => expect(fetcher.mock.calls.some(([path]) => path.endsWith("/events"))).toBe(true));
+    await act(async () => {
+      live.events("snapshot", participant);
+      live.events("state", completed);
+    });
+    fireEvent.click(await screen.findByRole("link", { name: "결과 보기" }));
+    expect(window.location.pathname).toBe("/vs/game/results");
+    await waitFor(() => expect(stateReads).toBe(2));
+    await act(async () => { finishRevalidation(ok(completed)); });
+    expect(await screen.findByRole("heading", { name: "게임 결과" })).toBeVisible();
+
+    await act(async () => { window.history.back(); });
+    const resultsLink = await screen.findByRole("link", { name: "결과 보기" });
+    expect(window.location.pathname).toBe("/vs/game");
+    fireEvent.click(resultsLink);
+    expect(await screen.findByRole("heading", { name: "게임 결과" })).toBeVisible();
+    expect(stateReads).toBe(4);
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/events"))).toHaveLength(1);
+    expect(live.cancel).toHaveBeenCalledOnce();
+  } finally {
+    view.unmount();
+    window.history.replaceState(null, "", previousPath);
+  }
+});
 
 it("restores a verified code by re-verifying before showing the participant's results", async () => {
   const done = { ...participant, status: "COMPLETED" };

@@ -68,6 +68,11 @@ export function useVersusStream<A extends VersusAccess>(access: A, subscribe = t
         if (activeSignal.aborted) return;
         apply.current(state);
         if (terminal()) return;
+        // Changing routes can restart this effect with a completed state at the same revision.
+        if (latest.current?.status === "COMPLETED") {
+          end("completed");
+          return;
+        }
         if (!subscribe) {
           update("idle");
           return;
