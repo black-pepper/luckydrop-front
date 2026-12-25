@@ -213,7 +213,7 @@ const CreateContent = () => {
                     setValidationErrors(({ title }) => title ? { title } : {});
                     setSubmitError(null);
                   }} />
-                  <ConfigFields config={versusConfig} errors={validationErrors} onChange={(config) => {
+                  <ConfigFields config={versusConfig} errors={validationErrors} plainQuestions onChange={(config) => {
                     setVersusConfig(config);
                     setValidationErrors(({ title }) => title ? { title } : {});
                     setSubmitError(null);

@@ -33,11 +33,12 @@ export function ModeFields({ mode, onChange }: { mode: VersusMode; onChange: (mo
   );
 }
 
-export default function ConfigFields({ config, onChange, errors = {}, locked = false }: {
+export default function ConfigFields({ config, onChange, errors = {}, locked = false, plainQuestions = false }: {
   config: VersusConfig;
   onChange: (config: VersusConfig) => void;
   errors?: Record<string, string>;
   locked?: boolean;
+  plainQuestions?: boolean;
 }) {
   const formId = useId();
   if (config.mode === "WORLD_CUP") {
@@ -92,7 +93,7 @@ export default function ConfigFields({ config, onChange, errors = {}, locked = f
           const fields = [`questions[${index}].question`, `questions[${index}].a`, `questions[${index}].b`];
           const id = `${formId}-question-${index}`;
           return (
-            <details key={index} open className="rounded-xl border bg-card p-4">
+            <details key={index} open className={plainQuestions ? "py-2" : "rounded-xl border bg-card p-4"}>
               <summary className="cursor-pointer break-words text-sm font-medium">질문 {index + 1} · {question.question || "새 질문"}</summary>
               <div className="mt-4 space-y-3">
                 <div className="flex justify-end gap-1">
