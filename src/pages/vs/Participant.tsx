@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useMatch, useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Clock, Pause, Send, Target, Trophy } from "lucide-react";
+import { ArrowLeft, Check, Clock, Loader2, Pause, Send, Trophy, type LucideIcon } from "lucide-react";
 import { ApiError, getParticipantContentDetail, verifyInvitation } from "@/api/client";
 import { getVersusChatReceipt, isVersusAccessError, sendVersusChat, versusQueryScope, voteVersus, type Match, type ParticipantAccess, type ParticipantState, type Side, type VersusInvitation } from "@/api/versus";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { BackAction, NewCodeAction, ParticipantCard, ParticipantHeader, ParticipantIcon, PrimaryAction, ResultIcon, ResultSurface, StateText } from "@/components/draw/ParticipantPresentation";
+import ParticipantLayout from "@/components/participant/ParticipantLayout";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { TallyCards } from "@/components/vs/Arena";
@@ -90,58 +91,70 @@ function PlayMatch({ access, match, state, active, refresh, onAccessError, onRat
 
   return (
     <>
-      <Card>
-        <CardContent className="p-5 sm:p-6">
-          <div className="mb-5 flex flex-wrap justify-between gap-2">
-            <Badge variant="outline">{matchProgress(state.mode, match)}</Badge>
-            <Badge variant="secondary">{closed ? "투표 마감" : state.status === "PAUSED" ? "중단" : "투표 진행 중"}</Badge>
+      <div className="space-y-5">
+        <div className="flex flex-wrap justify-between gap-2">
+          <Badge variant="outline">{matchProgress(state.mode, match)}</Badge>
+          <Badge variant="secondary">{closed ? "투표 마감" : state.status === "PAUSED" ? "중단" : "투표 진행 중"}</Badge>
+        </div>
+        <h2 className="[overflow-wrap:anywhere] text-center text-xl font-extrabold leading-relaxed">{matchTitle(state.mode, match)}</h2>
+        {closed && state.finalTally ? (
+          <ResultSurface>
+            <p className="text-sm font-semibold">이번 대결 결과</p>
+            <TallyCards match={match} tally={state.finalTally} />
+            <p className="mt-3 text-center text-xs text-muted-foreground">다음 대결이 시작되면 화면이 자동으로 바뀌어요.</p>
+          </ResultSurface>
+        ) : <>
+          <div className="grid grid-cols-2 gap-3">
+            {(["A", "B"] as const).map((side) => <button key={side} type="button" disabled={!canVote}
+              aria-pressed={state.side === side} onClick={() => void choose(side)}
+              className={`min-h-36 min-w-0 rounded-2xl border-2 p-4 text-left focus-visible:ring-2 focus-visible:ring-ring sm:p-5 ${state.side === side ? "border-primary" : "border-transparent"} ${side === "A" ? "bg-primary/10" : "bg-secondary/25"}`}>
+              <span className="text-xs text-muted-foreground">선택 {side}</span>
+              <p className="mt-3 [overflow-wrap:anywhere] font-bold">{side === "A" ? match.a : match.b}</p>
+              <span className={`mt-4 flex items-center gap-1 text-xs font-semibold ${state.side === side ? "" : "invisible"}`}><Check className="h-3 w-3" /> 내 선택</span>
+            </button>)}
           </div>
-          <h2 className="mb-6 break-words text-center text-xl font-bold leading-relaxed">{matchTitle(state.mode, match)}</h2>
-          {closed && state.finalTally ? (
-            <div className="rounded-xl bg-muted/40 p-4">
-              <p className="mb-3 text-sm font-semibold">이번 대결 결과</p>
-              <TallyCards match={match} tally={state.finalTally} />
-              <p className="mt-3 text-center text-xs text-muted-foreground">다음 대결이 시작되면 화면이 자동으로 바뀌어요.</p>
-            </div>
-          ) : <>
-            <div className="grid grid-cols-2 gap-3">
-              {(["A", "B"] as const).map((side) => <button key={side} type="button" disabled={!canVote}
-                aria-pressed={state.side === side} onClick={() => void choose(side)}
-                className={`min-h-36 min-w-0 rounded-2xl border-2 p-4 text-left focus-visible:ring-2 focus-visible:ring-ring sm:p-5 ${state.side === side ? "border-primary" : "border-transparent"} ${side === "A" ? "bg-primary/10" : "bg-secondary/25"}`}>
-                <span className="text-xs text-muted-foreground">선택 {side}</span>
-                <p className="mt-3 break-words font-bold">{side === "A" ? match.a : match.b}</p>
-                <span className={`mt-4 flex items-center gap-1 text-xs font-semibold ${state.side === side ? "" : "invisible"}`}><Check className="h-3 w-3" /> 내 선택</span>
-              </button>)}
-            </div>
-            <p role="status" className="mt-5 text-center text-sm">{voting ? "선택 확인 중" : state.side ? `지금은 ${state.side}를 선택했어요.` : "두 선택지 중 하나를 골라 주세요."}</p>
-            <Button variant="ghost" disabled={state.side === null || !canVote} className="mt-2 w-full" onClick={() => void choose(null)}>선택 취소</Button>
-            <p className="mt-2 text-center text-xs text-muted-foreground">마감 전까지 선택을 바꿀 수 있어요.</p>
-          </>}
-          {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
-        </CardContent>
-      </Card>
-      {match.phase === "OPEN" && <Card className="mt-4"><CardContent className="p-5">
-        <form onSubmit={(event) => void submitChat(event)}>
+          <p role="status" className="mt-5 text-center text-sm">{voting ? "선택 확인 중" : state.side ? `지금은 ${state.side}를 선택했어요.` : "두 선택지 중 하나를 골라 주세요."}</p>
+          <Button variant="ghost" disabled={state.side === null || !canVote} className="mt-2 w-full" onClick={() => void choose(null)}>선택 취소</Button>
+          <p className="mt-2 text-center text-xs text-muted-foreground">마감 전까지 선택을 바꿀 수 있어요.</p>
+        </>}
+        {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+      </div>
+      {match.phase === "OPEN" && (
+        <form className="space-y-3 border-t pt-5" onSubmit={(event) => void submitChat(event)}>
           <Label htmlFor="vs-chat">내 선택에 한마디</Label>
-          <Textarea id="vs-chat" className="mt-3 resize-none" value={body} maxLength={80}
+          <Textarea id="vs-chat" className="min-h-24 resize-none rounded-2xl bg-card px-4 py-3 text-base" value={body} maxLength={80}
             disabled={!active || state.side === null || !state.chatEnabled || chatPending}
             onChange={(event) => setBody(event.target.value)}
             placeholder={!state.chatEnabled ? "주최자가 채팅을 잠시 멈췄어요" : state.side ? "이 선택을 고른 이유가 있나요?" : "먼저 선택해 주세요"} />
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-muted-foreground">{body.length}/80 · 3초 간격</span>
-            <Button disabled={!canChat || !body.trim()} type="submit">
-              <Send /> {chatPending ? "전송 확인 중" : Math.max(chatSeconds, seconds) ? `${Math.max(chatSeconds, seconds)}초 후 전송` : "전송"}
-            </Button>
-          </div>
+          <p className="text-right text-sm text-muted-foreground">{body.length} / 80자 · 3초 간격</p>
+          <PrimaryAction className="flex items-center justify-center gap-2" disabled={!canChat || !body.trim()} type="submit">
+            <Send aria-hidden="true" className="h-4 w-4" />
+            {chatPending ? "전송 확인 중" : Math.max(chatSeconds, seconds) ? `${Math.max(chatSeconds, seconds)}초 후 전송` : "전송"}
+          </PrimaryAction>
         </form>
-      </CardContent></Card>}
+      )}
       {receiptMessage && <p role="status" className="mt-3 text-sm">{receiptMessage}</p>}
     </>
   );
 }
 
-function Joined({ access, nickname, results, initialRequestId, onLeave, onRevoked }: {
-  access: ParticipantAccess; nickname: string; results: boolean; initialRequestId?: string;
+function PlayState({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-6 text-center">
+      <ParticipantIcon>
+        <Icon aria-hidden="true" className="h-10 w-10 text-primary" />
+      </ParticipantIcon>
+      <StateText>
+        <h2 className="text-xl font-extrabold text-foreground">{title}</h2>
+        {children}
+      </StateText>
+    </div>
+  );
+}
+
+function Joined({ access, nickname, title, mode, results, initialRequestId, onLeave, onRevoked }: {
+  access: ParticipantAccess; nickname: string; title: string; mode: VersusInvitation["mode"];
+  results: boolean; initialRequestId?: string;
   onLeave: () => void; onRevoked: ErrorHandler;
 }) {
   const stream = useVersusStream(access, !results);
@@ -248,43 +261,57 @@ function Joined({ access, nickname, results, initialRequestId, onLeave, onRevoke
     onLeave();
   };
 
-  if (phase === "denied") return <StreamNotice phase={phase} error={error} onRetry={retry} participant />;
+  if (phase === "denied") return <ParticipantCard><StreamNotice phase={phase} error={error} onRetry={retry} participant /></ParticipantCard>;
+
   return (
-    <>
-      <div className="mb-5 flex items-center justify-between gap-3">
-        <span className="min-w-0 break-words text-sm font-semibold">{state?.nickname ?? nickname}님</span>
-        <Button variant="ghost" size="sm" onClick={leave}>새 코드 입력</Button>
-      </div>
-      <div className="space-y-4">
-        {phase === "reconnecting" && <Card><CardContent className="space-y-3 p-6 text-center">
-          <StreamNotice phase={phase} error={error} onRetry={retry} participant />
-          <p className="text-sm text-muted-foreground">선택은 유지돼요. 연결되면 현재 대결로 돌아가요.</p>
-        </CardContent></Card>}
-        {phase === "connecting" && <StreamNotice phase={phase} error={error} onRetry={retry} participant />}
-        {phase === "waiting" && !results && <Card><CardContent className="p-10 text-center">
-          <Clock className="mx-auto mb-5 h-10 w-10 text-primary" />
-          <StreamNotice phase={phase} error={error} onRetry={retry} participant />
-        </CardContent></Card>}
-        {phase === "completed" && (results ? <ResultsView access={access} onFailure={onRevoked} onRateLimit={onRateLimit} coolingDown={seconds > 0} />
-          : <Card><CardContent className="p-8 text-center">
-            <Trophy className="mx-auto mb-5 h-10 w-10 text-primary" />
-            <h2 className="text-xl font-bold">게임이 끝났어요</h2>
-            <p className="mb-6 mt-3 text-sm text-muted-foreground">확정된 대결 결과와 이야기를 확인해 보세요.</p>
-            <Button asChild className="w-full"><Link to={`${path}/results`}>결과 보기</Link></Button>
-          </CardContent></Card>)}
-        {results && state && state.status !== "COMPLETED" && <div className="space-y-2 rounded-xl border bg-card p-4">
-          <p className="text-sm">게임이 끝나면 결과를 볼 수 있어요.</p>
-          <Link className="text-sm underline" to={path}>참여 화면</Link>
-        </div>}
-        {!results && state?.status === "READY" && phase === "connected" && <Card><CardContent className="p-10 text-center">
-          <Clock className="mx-auto mb-5 h-10 w-10 text-primary" />
-          <h2 className="text-xl font-bold">게임 시작을 기다려요</h2>
-          <p className="mt-3 text-sm text-muted-foreground">입장이 완료되었어요. 주최자가 시작하면 대결이 표시돼요.</p>
-        </CardContent></Card>}
-        {!results && state?.status === "PAUSED" && <div role="status" className="flex gap-3 rounded-xl border bg-muted p-4">
-          <Pause className="h-5 w-5 shrink-0" />
-          <div><p className="text-sm font-semibold">게임이 잠시 중단되었어요</p><p className="mt-1 text-xs text-muted-foreground">선택은 유지돼요. 재개를 기다려 주세요.</p></div>
-        </div>}
+    <section className="flex flex-col items-center gap-5 w-full">
+      <ParticipantCard>
+        <ParticipantHeader userName={state?.nickname ?? nickname} />
+        <StateText>
+          <p className="text-sm text-muted-foreground">{modeLabel[mode]}</p>
+          {title && <h1 className="text-xl font-extrabold text-card-foreground [overflow-wrap:anywhere]">{title}</h1>}
+        </StateText>
+        {phase === "reconnecting" && (
+          <PlayState icon={Loader2} title="다시 연결하는 중">
+            <StreamNotice phase={phase} error={error} onRetry={retry} participant />
+            <p className="text-sm text-muted-foreground">선택은 유지돼요. 연결되면 현재 대결로 돌아가요.</p>
+          </PlayState>
+        )}
+        {phase === "connecting" && (
+          <PlayState icon={Loader2} title="게임에 입장하는 중">
+            <StreamNotice phase={phase} error={error} onRetry={retry} participant />
+          </PlayState>
+        )}
+        {phase === "waiting" && !results && (
+          <PlayState icon={Clock} title="대기실이 열리기를 기다려요">
+            <StreamNotice phase={phase} error={error} onRetry={retry} participant />
+          </PlayState>
+        )}
+        {phase === "completed" && !results && (
+          <>
+            <ResultSurface>
+              <ResultIcon icon={Trophy} />
+              <h2 className="text-xl font-extrabold text-card-foreground">게임이 끝났어요</h2>
+              <p className="text-sm text-muted-foreground">확정된 대결 결과와 이야기를 확인해 보세요.</p>
+            </ResultSurface>
+            <PrimaryAction asChild className="flex items-center justify-center"><Link to={`${path}/results`}>결과 보기</Link></PrimaryAction>
+          </>
+        )}
+        {results && state && state.status !== "COMPLETED" && <p className="text-sm text-muted-foreground">게임이 끝나면 결과를 볼 수 있어요.</p>}
+        {!results && state?.status === "READY" && phase === "connected" && (
+          <PlayState icon={Clock} title="게임 시작을 기다려요">
+            <p className="text-sm text-muted-foreground">입장했어요. 주최자가 시작하면 대결이 표시돼요.</p>
+          </PlayState>
+        )}
+        {!results && state?.status === "PAUSED" && (
+          <div role="status" className="flex gap-3 rounded-2xl bg-muted/60 px-4 py-3">
+            <Pause aria-hidden="true" className="h-5 w-5 shrink-0" />
+            <StateText>
+              <p className="text-sm font-semibold">게임이 잠시 중단되었어요</p>
+              <p className="text-sm text-muted-foreground">선택은 유지돼요. 재개를 기다려 주세요.</p>
+            </StateText>
+          </div>
+        )}
         {!results && state?.match && state.status !== "COMPLETED" && (
           <PlayMatch key={state.match.matchCode} access={access} match={state.match} state={state}
             active={phase === "connected" && state.status === "IN_PROGRESS" && state.match.phase === "OPEN"}
@@ -293,8 +320,17 @@ function Joined({ access, nickname, results, initialRequestId, onLeave, onRevoke
         )}
         {receiptMessage && !state?.match && <p role="status" className="text-sm">{receiptMessage}</p>}
         {receiptNeedsCheck && !chatPending && <Button variant="outline" disabled={seconds > 0} onClick={() => void recoverReceipt()}>전송 여부 다시 확인</Button>}
-      </div>
-    </>
+      </ParticipantCard>
+      {results && phase === "completed" && (
+        <ResultsView access={access} onFailure={onRevoked} onRateLimit={onRateLimit} coolingDown={seconds > 0} />
+      )}
+      {results && (
+        <BackAction asChild>
+          <Link to={path}><ArrowLeft aria-hidden="true" className="h-4 w-4" /> 돌아가기</Link>
+        </BackAction>
+      )}
+      <NewCodeAction onClick={leave} />
+    </section>
   );
 }
 
@@ -395,19 +431,12 @@ function ParticipantPage({ contentCode }: { contentCode: string }) {
   }, [leave, onRateLimit]);
 
   return (
-    <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-lg px-4 py-7">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-sm font-bold"><Target className="h-4 w-4 text-primary" aria-hidden="true" /> LuckyDrop</Link>
-        <div className="mb-6 mt-7">
-          <Badge variant="outline" className="mb-3">{session ? modeLabel[session.detail.mode] : CONTENT_TYPE_LABEL_MAP.VERSUS}</Badge>
-          {title && <h1 className="break-words text-2xl font-extrabold leading-snug">{title}</h1>}
-        </div>
-        {access && session
-          ? <Joined key={access.sessionId} access={access} nickname={session.detail.nickname} results={results}
-              initialRequestId={session.chatRequestId} onLeave={leave} onRevoked={revoke} />
-          : <CodeEntry key={invite} initialCode={invite} error={error} pending={verifying} seconds={seconds} onEnter={(code) => { if (!seconds) void verify(code); }} />}
-      </main>
-    </div>
+    <ParticipantLayout wide={Boolean(access)}>
+      {access && session
+        ? <Joined key={access.sessionId} access={access} nickname={session.detail.nickname} title={title} mode={session.detail.mode} results={results}
+            initialRequestId={session.chatRequestId} onLeave={leave} onRevoked={revoke} />
+        : <CodeEntry key={invite} title={title} initialCode={invite} error={error} pending={verifying} seconds={seconds} onEnter={(code) => { if (!seconds) void verify(code); }} />}
+    </ParticipantLayout>
   );
 }
 
