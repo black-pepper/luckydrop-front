@@ -40,6 +40,11 @@ it("keeps the shared form values when the type changes and lets the host omit th
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   showCreateContent();
+  expect(screen.getAllByRole("button", { name: /^(뽑기|메시지 뽑기|라이브 게임)$/ })).toEqual([
+    screen.getByRole("button", { name: "뽑기", exact: true }),
+    button("메시지 뽑기"),
+    button("라이브 게임"),
+  ]);
   expect(button("뽑기")).toHaveAttribute("aria-pressed", "true");
   expect(screen.queryByRole("button", { name: "퀴즈" })).toBeNull();
 

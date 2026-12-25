@@ -20,8 +20,8 @@ import { getErrorMessage } from "@/lib/utils";
 
 const typeOptions: { value: ContentType; label: string; icon: ReactNode; desc: string }[] = [
   { value: "DRAW", label: "뽑기", icon: <Gift className="h-7 w-7" />, desc: "보상을 설정하고 참여자가 뽑기" },
-  { value: "VERSUS", label: CONTENT_TYPE_LABEL_MAP.VERSUS, icon: <Swords className="h-7 w-7" />, desc: "밸런스 게임과 이상형 월드컵 진행" },
   { value: "MESSAGE", label: "메시지 뽑기", icon: <MessageSquare className="h-7 w-7" />, desc: "참여자가 보낸 메시지를 한 장씩 뽑기" },
+  { value: "VERSUS", label: CONTENT_TYPE_LABEL_MAP.VERSUS, icon: <Swords className="h-7 w-7" />, desc: "밸런스 게임과 이상형 월드컵 진행" },
 ];
 
 type CreationAttempt = { payload: ManageContentCreateRequest; attemptedAt: number };
