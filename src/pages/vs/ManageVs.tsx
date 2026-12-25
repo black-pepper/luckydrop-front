@@ -111,6 +111,8 @@ function GameConfig({ access, canEdit, controlVersion, onChanged, onAccessError,
       </div>}
       {current && <>
         {!canEdit && <p className="text-sm text-muted-foreground">게임 시작 전 대기실을 닫은 상태에서 구성을 수정할 수 있습니다.</p>}
+        {canEdit && !draft && current.mode === "BALANCE" && current.questions.length === 0 &&
+          <p className="text-sm text-muted-foreground">수정 버튼을 눌러 질문과 선택지를 추가해 주세요.</p>}
         {conflict && <div className="space-y-3 rounded-xl border p-4">
           <h2 className="font-semibold">서버의 최신 구성</h2>
           <ConfigFields config={current} onChange={() => {}} locked />
@@ -138,7 +140,8 @@ function GameConfig({ access, canEdit, controlVersion, onChanged, onAccessError,
   );
 }
 
-function RunGame({ state, disabled, onControl, onChat, onHide, error }: {
+function RunGame({ state, disabled, needsQuestions, onConfigure, onControl, onChat, onHide, error }: {
+  needsQuestions: boolean; onConfigure: () => void;
   state: HostState; disabled: boolean; onControl: (action: VersusAction, matchCode?: string) => void;
   onChat: () => void; onHide: (chatCode: string) => void; error: string;
 }) {
@@ -149,15 +152,20 @@ function RunGame({ state, disabled, onControl, onChat, onHide, error }: {
       <Card><CardContent className="space-y-5 p-5 sm:p-6">
         {state.status === "READY" && <>
           <h2 className="text-lg font-semibold">{state.lobbyOpen ? "입장 대기 중" : "게임 시작 전"}</h2>
-          <p className="text-sm text-muted-foreground">
-            {state.lobbyOpen ? "참여자가 1명 이상 입장하면 시작할 수 있습니다." : "대기실을 열면 초대 코드를 받은 참여자가 입장할 수 있습니다."}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {state.lobbyOpen ? <>
-              <Button disabled={disabled} onClick={() => onControl("START")}><Play />게임 시작</Button>
-              <Button variant="outline" disabled={disabled} onClick={() => onControl("CANCEL_LOBBY")}>대기 취소</Button>
-            </> : <Button disabled={disabled} onClick={() => onControl("OPEN_LOBBY")}>대기 열기</Button>}
-          </div>
+          {needsQuestions ? <>
+            <p className="text-sm text-muted-foreground">대기실을 열려면 먼저 질문과 선택지를 저장해 주세요.</p>
+            <Button onClick={onConfigure}>게임 구성으로 이동</Button>
+          </> : <>
+            <p className="text-sm text-muted-foreground">
+              {state.lobbyOpen ? "참여자가 1명 이상 입장하면 시작할 수 있습니다." : "대기실을 열면 초대 코드를 받은 참여자가 입장할 수 있습니다."}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {state.lobbyOpen ? <>
+                <Button disabled={disabled} onClick={() => onControl("START")}><Play />게임 시작</Button>
+                <Button variant="outline" disabled={disabled} onClick={() => onControl("CANCEL_LOBBY")}>대기 취소</Button>
+              </> : <Button disabled={disabled} onClick={() => onControl("OPEN_LOBBY")}>대기 열기</Button>}
+            </div>
+          </>}
         </>}
         {state.status === "COMPLETED" && <>
           <h2 className="text-lg font-semibold">게임 종료</h2>
@@ -243,6 +251,7 @@ export default function ManageVs({ content, onUpdated }: {
   const { state, phase, error, retry, refresh, reportAccessError } = useVersusStream(access);
   const { seconds, onRateLimit } = useVersusCooldown();
   const [tab, setTab] = useState("run");
+  const configTab = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
   const [commandError, setCommandError] = useState("");
@@ -254,6 +263,7 @@ export default function ManageVs({ content, onUpdated }: {
   const shareLink = `${location.origin}${path}`;
   const disabled = phase !== "connected" || busy || seconds > 0;
   const canEdit = !disabled && state?.status === "READY" && !state.lobbyOpen;
+  const needsQuestions = state?.mode === "BALANCE" && state.status === "READY" && state.schedule.length === 0;
 
   const clearQueries = useCallback(() => {
     const queryKey = versusQueryScope(access);
@@ -306,6 +316,7 @@ export default function ManageVs({ content, onUpdated }: {
   }
 
   function execute({ action, version, matchCode }: Control) {
+    if (needsQuestions && (action === "OPEN_LOBBY" || action === "START")) return;
     if (state?.controlVersion !== version) {
       setCommandError("게임 상태가 변경되었습니다. 진행 상태를 확인해 주세요.");
       return;
@@ -340,12 +351,13 @@ export default function ManageVs({ content, onUpdated }: {
           <TabsList className="mb-4 h-auto max-w-full flex-wrap justify-start">
             <TabsTrigger value="run">진행</TabsTrigger>
             <TabsTrigger value="basic">기본 정보</TabsTrigger>
-            <TabsTrigger value="config">게임 구성</TabsTrigger>
+            <TabsTrigger ref={configTab} value="config">게임 구성</TabsTrigger>
             <TabsTrigger value="codes">초대 코드</TabsTrigger>
             <TabsTrigger value="results">결과</TabsTrigger>
           </TabsList>
           <TabsContent value="run" className="space-y-5">
-            {state && <RunGame state={state} disabled={disabled} onControl={choose} error={commandError}
+            {state && <RunGame state={state} disabled={disabled} needsQuestions={needsQuestions}
+              onConfigure={() => { setTab("config"); configTab.current?.focus(); }} onControl={choose} error={commandError}
               onChat={() => void run((signal) => setVersusChatEnabled(access, !state.chatEnabled, state.controlVersion, signal))}
               onHide={(chatCode) => void run((signal) => hideVersusChat(access, chatCode, signal))} />}
             {seconds > 0 && <p className="text-sm text-muted-foreground">{seconds}초 후 다시 시도해 주세요.</p>}

@@ -1,4 +1,4 @@
-import type { VersusConfig, VersusInvitation } from "./versus";
+import type { VersusCreateConfig, VersusInvitation } from "./versus";
 import type { ContentType } from "@/lib/contentTypeConstants";
 
 // API response wrapper
@@ -116,7 +116,7 @@ export interface ManageContentUpdateRequest {
 
 export type ManageContentCreateRequest = ManageContentUpdateRequest & (
   | { type: Exclude<ContentType, "VERSUS">; detail?: never }
-  | { type: "VERSUS"; detail: VersusConfig }
+  | { type: "VERSUS"; detail: VersusCreateConfig }
 );
 
 export interface ManageContentDeleteResponse {

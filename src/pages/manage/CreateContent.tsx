@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Gift, MessageSquare, Swords } from "lucide-react";
 import { ApiError, createManageContent, getManageContents } from "@/api/client";
 import type { ManageContentCreateRequest, ManageContentResponse } from "@/api/types";
-import type { VersusConfig } from "@/api/versus";
+import type { VersusCreateConfig } from "@/api/versus";
 import ManageLayout from "@/components/manage/ManageLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,9 +30,7 @@ const CreateContent = () => {
   const navigate = useNavigate();
   const profile = useManageProfile();
   const [contentType, setContentType] = useState<ContentType>("DRAW");
-  const [versusConfig, setVersusConfig] = useState<VersusConfig>({
-    mode: "BALANCE", questions: [{ question: "", a: "", b: "" }],
-  });
+  const [versusConfig, setVersusConfig] = useState<VersusCreateConfig>({ mode: "BALANCE" });
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [startAt, setStartAt] = useState("");
@@ -97,7 +95,7 @@ const CreateContent = () => {
     event.preventDefault();
     if (pending.current || recovery || scope?.signal.aborted) return;
 
-    const errors = isVersus ? validateVersusConfig(versusConfig) : {};
+    const errors = isVersus && versusConfig.mode === "WORLD_CUP" ? validateVersusConfig(versusConfig) : {};
     const name = title.trim();
     if (!name) errors.title = "콘텐츠 이름을 입력해 주세요.";
     else if (isVersus && name.length > 60) errors.title = "콘텐츠 이름을 최대 60자로 입력해 주세요.";
@@ -116,7 +114,9 @@ const CreateContent = () => {
     let attempt: CreationAttempt | undefined;
     try {
       const payload: ManageContentCreateRequest = contentType === "VERSUS"
-        ? { type: contentType, title: name, detail: normalizeVersusConfig(versusConfig) }
+        ? { type: contentType, title: name, detail: versusConfig.mode === "BALANCE"
+            ? { mode: "BALANCE" }
+            : normalizeVersusConfig(versusConfig) }
         : { type: contentType, title: name, description: description.trim() || null, startAt: start, endAt: end };
       if (isMessage || isVersus) attempt = { payload, attemptedAt: Date.now() };
       const created = await createManageContent(payload, scope);
@@ -208,16 +208,18 @@ const CreateContent = () => {
                   <ModeFields mode={versusConfig.mode} onChange={(mode) => {
                     if (mode === versusConfig.mode) return;
                     setVersusConfig(mode === "BALANCE"
-                      ? { mode, questions: [{ question: "", a: "", b: "" }] }
+                      ? { mode }
                       : { mode, candidates: ["", ""] });
                     setValidationErrors(({ title }) => title ? { title } : {});
                     setSubmitError(null);
                   }} />
-                  <ConfigFields config={versusConfig} errors={validationErrors} plainQuestions onChange={(config) => {
-                    setVersusConfig(config);
-                    setValidationErrors(({ title }) => title ? { title } : {});
-                    setSubmitError(null);
-                  }} />
+                  {versusConfig.mode === "BALANCE"
+                    ? <p className="text-sm text-muted-foreground">질문과 선택지는 생성 후 관리 화면에서 설정할 수 있습니다.</p>
+                    : <ConfigFields config={versusConfig} errors={validationErrors} onChange={(config) => {
+                        setVersusConfig(config);
+                        setValidationErrors(({ title }) => title ? { title } : {});
+                        setSubmitError(null);
+                      }} />}
                 </>
               ) : (
                 <>

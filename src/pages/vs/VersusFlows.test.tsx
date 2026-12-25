@@ -209,17 +209,36 @@ it("confirms the final match and sends COMPLETE without a NEXT request", async (
   expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/events"))).toHaveLength(1);
 });
 
-it("creates the VS game first and issues an invitation from its manage route", async () => {
+it("creates an unconfigured balance game and opens the lobby only after saving its first question", async () => {
   const live = stream();
-  const ready = { ...host, status: "READY", schedule: [], currentMatchCode: undefined };
+  let ready: HostState = { ...host, status: "READY", schedule: [], currentMatchCode: undefined, controlVersion: 0 };
+  let questions: { question: string; a: string; b: string }[] = [];
   const issued = { id: 1, code: "PLAYER", name: "참여자", active: true };
   let invitations: typeof issued[] = [];
   const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
     const method = options?.method ?? "GET";
-    if (path === "/api/manage/contents" && method === "POST") return ok(content);
+    if (path === "/api/manage/contents" && method === "POST") {
+      expect(JSON.parse(String(options?.body))).toEqual({ type: "VERSUS", title: "경기", detail: { mode: "BALANCE" } });
+      return ok(content);
+    }
     if (path === "/api/manage/contents/game") return ok(content);
     if (path.endsWith("/events")) return live.response;
     if (path.endsWith("/state")) return ok(ready);
+    if (path.endsWith("/config")) {
+      if (method === "PUT") {
+        expect(JSON.parse(String(options?.body))).toEqual({
+          mode: "BALANCE", expectedControlVersion: 0, questions: [{ question: "메뉴", a: "김밥", b: "국수" }],
+        });
+        questions = [{ question: "메뉴", a: "김밥", b: "국수" }];
+        ready = { ...ready, controlVersion: 1, revision: 2, schedule: [{ ...match, phase: "PENDING" }] };
+      }
+      return ok({ mode: "BALANCE", controlVersion: ready.controlVersion, questions });
+    }
+    if (path.endsWith("/actions")) {
+      expect(JSON.parse(String(options?.body))).toEqual({ action: "OPEN_LOBBY", expectedControlVersion: 1 });
+      ready = { ...ready, lobbyOpen: true, controlVersion: 2, revision: 3 };
+      return ok({ revision: ready.revision });
+    }
     if (path.endsWith("/invitation-codes")) {
       if (method === "POST") {
         expect(JSON.parse(String(options?.body))).toMatchObject({ code: "PLAYER", name: "참여자" });
@@ -235,25 +254,35 @@ it("creates the VS game first and issues an invitation from its manage route", a
   renderRoute("/manage/create", "create");
   fireEvent.click(screen.getByRole("button", { name: "라이브 게임" }));
   fireEvent.change(screen.getByLabelText("콘텐츠 이름 (필수)"), { target: { value: "경기" } });
-  const basicInfoCard = screen.getByRole("heading", { name: "기본 정보" }).closest(".bg-card");
-  expect(basicInfoCard).not.toBeNull();
-  expect(screen.getByLabelText("질문 내용").closest(".bg-card")).toBe(basicInfoCard);
-  expect(screen.getByLabelText("선택지 A").closest(".bg-card")).toBe(basicInfoCard);
-  expect(screen.getByLabelText("선택지 B").closest(".bg-card")).toBe(basicInfoCard);
-  fireEvent.click(screen.getByRole("button", { name: "생성하기" }));
-  expect(screen.getByLabelText("질문 내용")).toHaveAttribute("aria-invalid", "true");
-  expect(screen.getByLabelText("선택지 A")).toHaveAttribute("aria-invalid", "true");
-  expect(screen.getByLabelText("선택지 B")).toHaveAttribute("aria-invalid", "true");
-  expect(fetcher).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "질문 추가" }));
-  expect(screen.getAllByLabelText("질문 내용")).toHaveLength(2);
-  fireEvent.click(screen.getByRole("button", { name: "질문 2 삭제" }));
-  fireEvent.change(screen.getByLabelText("질문 내용"), { target: { value: "메뉴" } });
-  fireEvent.change(screen.getByLabelText("선택지 A"), { target: { value: "김밥" } });
-  fireEvent.change(screen.getByLabelText("선택지 B"), { target: { value: "국수" } });
+  expect(screen.queryByLabelText(/질문 내용|선택지 [AB]/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "생성하기" }));
 
   expect(await screen.findByRole("heading", { name: "게임 제목" })).toBeVisible();
+  await waitFor(() => expect(fetcher.mock.calls.some(([path]) => path.endsWith("/events"))).toBe(true));
+  await act(async () => live.events("snapshot", ready));
+  expect(await screen.findByText("대기실을 열려면 먼저 질문과 선택지를 저장해 주세요.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "대기 열기" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "게임 시작" })).not.toBeInTheDocument();
+  expect(fetcher.mock.calls.some(([path]) => path.endsWith("/actions"))).toBe(false);
+
+  fireEvent.click(screen.getByRole("button", { name: "게임 구성으로 이동" }));
+  expect(await screen.findByRole("heading", { name: "질문 0개" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "수정" }));
+  fireEvent.click(screen.getByRole("button", { name: "저장" }));
+  expect(screen.getByText("질문을 1개 이상 추가해 주세요.")).toBeVisible();
+  expect(fetcher.mock.calls.some(([, options]) => options?.method === "PUT")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "질문 추가" }));
+  fireEvent.change(screen.getByLabelText("질문 내용"), { target: { value: "메뉴" } });
+  fireEvent.change(screen.getByLabelText("선택지 A"), { target: { value: "김밥" } });
+  fireEvent.change(screen.getByLabelText("선택지 B"), { target: { value: "국수" } });
+  fireEvent.click(screen.getByRole("button", { name: "저장" }));
+  expect(await screen.findByText("게임 구성을 저장했습니다.")).toBeVisible();
+
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "진행" }), { button: 0 });
+  const openLobby = await screen.findByRole("button", { name: "대기 열기" });
+  await waitFor(() => expect(openLobby).toBeEnabled());
+  fireEvent.click(openLobby);
+  expect(await screen.findByRole("button", { name: "게임 시작" })).toBeVisible();
   expect(fetcher.mock.calls.some(([path]) => path.includes("/invitation-codes"))).toBe(false);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "초대 코드" }), { button: 0 });
   await waitFor(() => expect(screen.getByRole("button", { name: "추가" })).toBeEnabled());
@@ -265,7 +294,7 @@ it("creates the VS game first and issues an invitation from its manage route", a
   expect(await screen.findByText("초대 코드를 추가했습니다.")).toBeVisible();
   expect(screen.getByText("PLAYER", { exact: true })).toBeVisible();
   const writes = fetcher.mock.calls.filter(([, options]) => options?.method === "POST");
-  expect(writes.map(([path]) => path)).toEqual(["/api/manage/contents", "/api/manage/contents/game/invitation-codes"]);
+  expect(writes.map(([path]) => path)).toEqual(["/api/manage/contents", "/api/manage/contents/game/versus/actions", "/api/manage/contents/game/invitation-codes"]);
 });
 
 it("locks on EOF and clears the participant snapshot when the state recheck confirms revocation", async () => {

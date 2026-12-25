@@ -41,7 +41,7 @@ it("keeps the shared form values when the type changes and lets the host omit th
   vi.stubGlobal("fetch", fetch);
   showCreateContent();
   expect(screen.getAllByRole("button", { name: /^(뽑기|메시지 뽑기|라이브 게임)$/ })).toEqual([
-    screen.getByRole("button", { name: "뽑기", exact: true }),
+    screen.getByRole("button", { name: /^뽑기$/ }),
     button("메시지 뽑기"),
     button("라이브 게임"),
   ]);
@@ -235,9 +235,6 @@ it("leaves a failed DRAW request available for retry without a recovery lookup",
 function fillBalance() {
   fireEvent.click(button("라이브 게임"));
   fill("콘텐츠 이름 (필수)", "  게임  ");
-  fill("질문 내용", "  메뉴  ");
-  fill("선택지 A", " 김밥 ");
-  fill("선택지 B", " 국수 ");
 }
 
 it("shares the content form across DRAW, MESSAGE, and VERSUS without showing wizard or invitation fields", () => {
@@ -256,15 +253,15 @@ it("shares the content form across DRAW, MESSAGE, and VERSUS without showing wiz
   expect(button("이상형 월드컵")).toBeVisible();
   expect(screen.queryByRole("heading", { name: "게임 구성" })).not.toBeInTheDocument();
   const basicInfoCard = screen.getByRole("heading", { name: "기본 정보" }).parentElement?.parentElement;
-  expect(basicInfoCard).toContainElement(input("질문 내용"));
+  expect(basicInfoCard).toContainElement(screen.getByText("질문과 선택지는 생성 후 관리 화면에서 설정할 수 있습니다."));
+  expect(screen.queryByLabelText(/질문 내용|선택지 [AB]/)).toBeNull();
   fireEvent.click(button("이상형 월드컵"));
   expect(basicInfoCard).toContainElement(input("후보 1"));
   fireEvent.click(button("밸런스 게임"));
   expect(button("생성하기")).toBeVisible();
   expect(screen.queryByRole("button", { name: /이전|다음/ })).toBeNull();
   expect(screen.queryByLabelText(/초대 코드|닉네임|설명|시작일|종료일/)).toBeNull();
-  fireEvent.click(button("질문 추가"));
-  expect(screen.getAllByLabelText("질문 내용")).toHaveLength(2);
+  expect(screen.queryByRole("button", { name: "질문 추가" })).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
 
   fireEvent.click(button("메시지 뽑기"));
@@ -280,10 +277,11 @@ it.each(["BALANCE", "WORLD_CUP"] as const)("validates and creates %s in the same
   showCreateContent();
   fillBalance();
   if (mode === "BALANCE") {
-    fill("선택지 B", "김밥");
+    fill("콘텐츠 이름 (필수)", " ");
     submit();
-    expect(input("선택지 B")).toHaveAttribute("aria-invalid", "true");
-    fill("선택지 B", " 국수 ");
+    expect(input("콘텐츠 이름 (필수)")).toHaveAttribute("aria-invalid", "true");
+    fill("콘텐츠 이름 (필수)", "  게임  ");
+    expect(screen.queryByLabelText(/질문 내용|선택지 [AB]/)).toBeNull();
   } else {
     fireEvent.click(button("이상형 월드컵"));
     expect(screen.queryByLabelText("질문 내용")).toBeNull();
@@ -299,7 +297,7 @@ it.each(["BALANCE", "WORLD_CUP"] as const)("validates and creates %s in the same
 
   expect(await screen.findByRole("heading", { name: "NEW/CODE" })).toBeVisible();
   const detail = mode === "BALANCE"
-    ? { mode, questions: [{ question: "메뉴", a: "김밥", b: "국수" }] }
+    ? { mode }
     : { mode, candidates: ["게임", "영화"] };
   expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/manage/contents", expect.objectContaining({
     method: "POST",
@@ -315,18 +313,21 @@ it("prevents duplicate VS creation while pending and keeps API field errors in t
   vi.stubGlobal("fetch", fetch);
   showCreateContent();
   fillBalance();
+  fireEvent.click(button("이상형 월드컵"));
+  fill("후보 1", " 게임 ");
+  fill("후보 2", " 영화 ");
   submit();
-  expect(input("질문 내용")).toBeDisabled();
+  expect(input("후보 2")).toBeDisabled();
   fireEvent.submit(button("생성 중...").closest("form"));
 
   resolve(Response.json({
     success: false,
-    message: "선택지를 확인해 주세요.",
-    fieldErrors: { "detail.questions[0].b": "선택지를 확인해 주세요." },
+    message: "후보를 확인해 주세요.",
+    fieldErrors: { "detail.candidates[1]": "후보를 확인해 주세요." },
   }, { status: 400 }));
   await waitFor(() => expect(button("생성하기")).toBeEnabled());
-  expect(input("선택지 B")).toHaveAttribute("aria-invalid", "true");
-  expect(input("선택지 B")).toHaveValue(" 국수 ");
+  expect(input("후보 2")).toHaveAttribute("aria-invalid", "true");
+  expect(input("후보 2")).toHaveValue(" 영화 ");
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
@@ -344,7 +345,7 @@ it("rechecks the contents list after a lost VS response and keeps the POST locke
 
   expect(await screen.findByText(/같은 제목의 라이브 게임을 찾지 못했습니다/)).toBeVisible();
   expect(button("생성하기")).toBeDisabled();
-  expect(input("질문 내용")).toHaveValue("  메뉴  ");
+  expect(input("콘텐츠 이름 (필수)")).toHaveValue("  게임  ");
   fireEvent.submit(button("생성하기").closest("form"));
   fireEvent.click(button("목록 다시 확인"));
   const candidate = await screen.findByRole("link", { name: "게임 (FOUND/CODE)" });
