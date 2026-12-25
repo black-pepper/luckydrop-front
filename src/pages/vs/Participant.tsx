@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useMatch, useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Clock, Loader2, Pause, Send, Trophy, type LucideIcon } from "lucide-react";
@@ -26,26 +26,32 @@ type RefreshState = (revision?: number) => Promise<ParticipantState | null>;
 type ErrorHandler = (error: unknown) => void;
 
 function PlayMatch({ access, match, state, active, refresh, onAccessError, onRateLimit, seconds,
-  chatSeconds, chatPending, receiptMessage, onChat }: {
+  chatSeconds, chatPending, receiptNeedsCheck, receiptMessage, operationRef, onChat }: {
   access: ParticipantAccess; match: Match; state: ParticipantState; active: boolean; refresh: RefreshState;
   onAccessError: ErrorHandler; onRateLimit: ErrorHandler; seconds: number; chatSeconds: number;
-  chatPending: boolean; receiptMessage: string;
+  chatPending: boolean; receiptNeedsCheck: boolean; receiptMessage: string;
+  operationRef: RefObject<AbortController | null>;
   onChat: (matchCode: string, body: string) => Promise<boolean>;
 }) {
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
   const [voting, setVoting] = useState(false);
   const vote = useRef<AbortController | null>(null);
-  const chatSubmitting = useRef(false);
-  useEffect(() => () => vote.current?.abort(), []);
+  useEffect(() => () => {
+    const controller = vote.current;
+    controller?.abort();
+    if (operationRef.current === controller) operationRef.current = null;
+  }, [operationRef]);
   const closed = match.phase === "CLOSED";
-  const canVote = active && !seconds && !voting;
-  const canChat = active && state.side !== null && state.chatEnabled && !seconds && !chatSeconds && !chatPending;
+  const canVote = active && !seconds && !voting && !chatPending;
+  const checkingChat = chatPending || receiptNeedsCheck;
+  const canChat = active && state.side !== null && state.chatEnabled && !seconds && !chatSeconds && !checkingChat && !voting;
 
   async function choose(side: Side | null) {
-    if (!canVote || vote.current || state.side === side) return;
+    if (!canVote || operationRef.current || state.side === side) return;
     const controller = new AbortController();
     vote.current = controller;
+    operationRef.current = controller;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
     const requestId = crypto.randomUUID();
     setVoting(true);
@@ -74,19 +80,15 @@ function PlayMatch({ access, match, state, active, refresh, onAccessError, onRat
       }
     } finally {
       vote.current = null;
+      if (operationRef.current === controller) operationRef.current = null;
       if (!controller.signal.aborted) setVoting(false);
     }
   }
 
   async function submitChat(event: React.FormEvent) {
     event.preventDefault();
-    if (!canChat || chatSubmitting.current || !body.trim()) return;
-    chatSubmitting.current = true;
-    try {
-      if (await onChat(match.matchCode, body.trim())) setBody("");
-    } finally {
-      chatSubmitting.current = false;
-    }
+    if (!canChat || operationRef.current || !body.trim()) return;
+    if (await onChat(match.matchCode, body.trim())) setBody("");
   }
 
   return (
@@ -123,13 +125,13 @@ function PlayMatch({ access, match, state, active, refresh, onAccessError, onRat
         <form className="space-y-3 border-t pt-5" onSubmit={(event) => void submitChat(event)}>
           <Label htmlFor="vs-chat">내 선택에 한마디</Label>
           <Textarea id="vs-chat" className="min-h-24 resize-none rounded-2xl bg-card px-4 py-3 text-base" value={body} maxLength={80}
-            disabled={!active || state.side === null || !state.chatEnabled || chatPending}
+            disabled={!active || state.side === null || !state.chatEnabled || checkingChat || voting}
             onChange={(event) => setBody(event.target.value)}
             placeholder={!state.chatEnabled ? "주최자가 채팅을 잠시 멈췄어요" : state.side ? "이 선택을 고른 이유가 있나요?" : "먼저 선택해 주세요"} />
           <p className="text-right text-sm text-muted-foreground">{body.length} / 80자 · 3초 간격</p>
           <PrimaryAction className="flex items-center justify-center gap-2" disabled={!canChat || !body.trim()} type="submit">
             <Send aria-hidden="true" className="h-4 w-4" />
-            {chatPending ? "전송 확인 중" : Math.max(chatSeconds, seconds) ? `${Math.max(chatSeconds, seconds)}초 후 전송` : "전송"}
+            {checkingChat ? "전송 확인 중" : Math.max(chatSeconds, seconds) ? `${Math.max(chatSeconds, seconds)}초 후 전송` : "전송"}
           </PrimaryAction>
         </form>
       )}
@@ -165,13 +167,13 @@ function Joined({ access, nickname, title, mode, results, initialRequestId, onLe
   const [chatPending, setChatPending] = useState(false);
   const [receiptNeedsCheck, setReceiptNeedsCheck] = useState(Boolean(initialRequestId));
   const pendingReceipt = useRef(initialRequestId);
-  const operation = useRef<AbortController | null>(null);
+  const operationRef = useRef<AbortController | null>(null);
   const queryClient = useQueryClient();
   const contentCode = access.contentCode;
   const path = versusPath(contentCode);
 
   useEffect(() => () => {
-    operation.current?.abort();
+    operationRef.current?.abort();
     const queryKey = versusQueryScope(access);
     void queryClient.cancelQueries({ queryKey });
     queryClient.removeQueries({ queryKey });
@@ -205,14 +207,14 @@ function Joined({ access, nickname, title, mode, results, initialRequestId, onLe
 
   const recoverReceipt = useCallback(async () => {
     const requestId = pendingReceipt.current;
-    if (!requestId || operation.current || seconds) return;
+    if (!requestId || operationRef.current || seconds) return;
     const controller = new AbortController();
-    operation.current = controller;
+    operationRef.current = controller;
     setChatPending(true);
     try {
       await checkReceipt(requestId, controller);
     } finally {
-      if (operation.current === controller) operation.current = null;
+      if (operationRef.current === controller) operationRef.current = null;
       if (!controller.signal.aborted) setChatPending(false);
     }
   }, [checkReceipt, seconds]);
@@ -222,9 +224,9 @@ function Joined({ access, nickname, title, mode, results, initialRequestId, onLe
   }, [initialRequestId, phase, recoverReceipt]);
 
   async function chat(matchCode: string, body: string) {
-    if (operation.current || pendingReceipt.current || seconds || chatSeconds || phase !== "connected") return false;
+    if (operationRef.current || pendingReceipt.current || seconds || chatSeconds || phase !== "connected") return false;
     const controller = new AbortController();
-    operation.current = controller;
+    operationRef.current = controller;
     const requestId = crypto.randomUUID();
     storeRequest(requestId);
     setChatPending(true);
@@ -243,7 +245,8 @@ function Joined({ access, nickname, title, mode, results, initialRequestId, onLe
         if (isVersusAccessError(failure)) reportAccessError(failure);
         if (failure.errorCode === "VERSUS_CHAT_RATE_LIMIT") onChatRateLimit(failure);
         else onRateLimit(failure);
-        if (failure.status === 409) void refresh();
+        if (failure.status === 409) await refresh();
+        if (controller.signal.aborted) return false;
         setReceiptMessage(failure.errorCode === "VERSUS_CHAT_RATE_LIMIT"
           ? "전송 간격이 지나면 다시 보내 주세요."
           : getApiErrorMessage(failure, "이야기를 보내지 못했어요."));
@@ -251,13 +254,13 @@ function Joined({ access, nickname, title, mode, results, initialRequestId, onLe
       }
       return await checkReceipt(requestId, controller);
     } finally {
-      if (operation.current === controller) operation.current = null;
+      if (operationRef.current === controller) operationRef.current = null;
       if (!controller.signal.aborted) setChatPending(false);
     }
   }
 
   const leave = () => {
-    operation.current?.abort();
+    operationRef.current?.abort();
     onLeave();
   };
 
@@ -316,7 +319,8 @@ function Joined({ access, nickname, title, mode, results, initialRequestId, onLe
           <PlayMatch key={state.match.matchCode} access={access} match={state.match} state={state}
             active={phase === "connected" && state.status === "IN_PROGRESS" && state.match.phase === "OPEN"}
             refresh={refresh} onAccessError={reportAccessError} onRateLimit={onRateLimit} seconds={seconds} chatSeconds={chatSeconds}
-            chatPending={chatPending || receiptNeedsCheck} receiptMessage={receiptMessage} onChat={chat} />
+            chatPending={chatPending} receiptNeedsCheck={receiptNeedsCheck} receiptMessage={receiptMessage}
+            operationRef={operationRef} onChat={chat} />
         )}
         {receiptMessage && !state?.match && <p role="status" className="text-sm">{receiptMessage}</p>}
         {receiptNeedsCheck && !chatPending && <Button variant="outline" disabled={seconds > 0} onClick={() => void recoverReceipt()}>전송 여부 다시 확인</Button>}

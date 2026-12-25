@@ -388,7 +388,7 @@ export default function ManageVs({ content, onUpdated }: {
             {seconds > 0 && <p className="text-sm text-muted-foreground">{seconds}초 후 다시 시도해 주세요.</p>}
           </TabsContent>
           <TabsContent value="basic"><ContentInfoCard content={content} onUpdated={onUpdated} scope={account} editable={canEdit} /></TabsContent>
-          <TabsContent value="config">
+          <TabsContent value="config" forceMount hidden={tab !== "config"}>
             <GameConfig access={access} config={config} canEdit={canEdit} controlVersion={state?.controlVersion} onChanged={configurationChanged}
               onAccessError={reportAccessError} onRateLimit={onRateLimit} coolingDown={seconds > 0} />
           </TabsContent>

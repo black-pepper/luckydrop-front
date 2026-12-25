@@ -138,6 +138,128 @@ describe("VS 참여", () => {
     expect(sessionStorage.getItem("luckydrop:versus:game")).not.toContain(requestId);
   });
 
+  it("keeps a closed lobby waiting on the same revision and opens the stream after a newer open lobby", async () => {
+    const live = stream();
+    let latest = { ...participant, status: "READY", match: undefined } satisfies ParticipantState;
+    const fetcher = vi.fn(async (path: string) => {
+      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: latest });
+      if (path.endsWith("/state")) return ok(latest);
+      if (path.endsWith("/events")) return latest.lobbyOpen
+        ? live.response
+        : Response.json({ success: false, errorCode: "VERSUS_CONFLICT" }, { status: 409 });
+      return ok(content);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    renderRoute("/vs/game", "participant");
+    await enter();
+    const retry = await screen.findByRole("button", { name: "다시 확인" });
+    await act(async () => { fireEvent.click(retry); });
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/state"))).toHaveLength(2);
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/events"))).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "다시 확인" })).toBeEnabled();
+
+    latest = { ...latest, lobbyOpen: true, revision: 2 };
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "다시 확인" })); });
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/events"))).toHaveLength(1);
+    await act(async () => live.events("snapshot", latest));
+    expect(screen.queryByRole("button", { name: "다시 확인" })).toBeNull();
+  });
+
+  it.each(["change", "cancel"] as const)("blocks same-tick chat during vote %s and releases it after a rejected or lost vote", async (action) => {
+    const live = stream();
+    const voted = { ...participant, side: "A", voteVersion: 1 };
+    let finishVote!: (response: Response) => void;
+    let loseVote!: (error: Error) => void;
+    let finishState!: (response: Response) => void;
+    let stateReads = 0;
+    const pending = new Promise<Response>((resolve, reject) => { finishVote = resolve; loseVote = reject; });
+    const stateResponse = new Promise<Response>((resolve) => { finishState = resolve; });
+    const fetcher = vi.fn(async (path: string) => {
+      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: voted });
+      if (path.endsWith("/state")) return ++stateReads === 1 ? ok(voted) : stateResponse;
+      if (path.endsWith("/events")) return live.response;
+      if (path.endsWith("/vote")) return pending;
+      if (path.endsWith("/chats")) return ok({ acceptedAt: new Date().toISOString() });
+      return ok(content);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    renderRoute("/vs/game", "participant");
+    await enter();
+    await screen.findByRole("button", { name: /선택 B 국수/ });
+    await act(async () => live.events("snapshot", voted));
+    const chat = screen.getByLabelText("내 선택에 한마디");
+    const form = chat.closest("form")!;
+    const vote = screen.getByRole("button", { name: action === "change" ? /선택 B 국수/ : "선택 취소" });
+    fireEvent.change(chat, { target: { value: "국수도 좋아요" } });
+    act(() => { fireEvent.click(vote); fireEvent.click(vote); fireEvent.submit(form); });
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/vote"))).toHaveLength(1);
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/chats"))).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "전송" })).toBeDisabled();
+
+    if (action === "cancel") {
+      await act(async () => loseVote(new TypeError("response lost")));
+      expect(stateReads).toBe(2);
+      expect(screen.getByRole("button", { name: "전송" })).toBeDisabled();
+      await act(async () => finishState(ok(voted)));
+    } else {
+      await act(async () => finishVote(Response.json({ success: false, message: "선택 오류" }, { status: 400 })));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "전송" }));
+    expect(await screen.findByText("이야기를 보냈어요.")).toBeVisible();
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/chats"))).toHaveLength(1);
+  });
+
+  it("blocks same-tick vote changes and cancellations during chat and releases them after receipt recovery", async () => {
+    const live = stream();
+    const voted = { ...participant, side: "A", voteVersion: 1 };
+    let loseChat!: (error: Error) => void;
+    let finishReceipt!: (response: Response) => void;
+    const chatResponse = new Promise<Response>((_, reject) => { loseChat = reject; });
+    const receipt = new Promise<Response>((resolve) => { finishReceipt = resolve; });
+    let receiptReads = 0;
+    let requestId = "";
+    const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
+      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: voted });
+      if (path.endsWith("/state")) return ok(voted);
+      if (path.endsWith("/events")) return live.response;
+      if (path.endsWith("/chats")) {
+        requestId = JSON.parse(String(options?.body)).requestId;
+        return chatResponse;
+      }
+      if (path.includes("/receipts/")) {
+        expect(path.endsWith(requestId)).toBe(true);
+        return ++receiptReads === 1 ? receipt : ok({ accepted: true });
+      }
+      if (path.endsWith("/vote")) return ok({ revision: voted.revision });
+      return ok(content);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    renderRoute("/vs/game", "participant");
+    await enter();
+    const change = await screen.findByRole("button", { name: /선택 B 국수/ });
+    await act(async () => live.events("snapshot", voted));
+    const chat = screen.getByLabelText("내 선택에 한마디");
+    const form = chat.closest("form")!;
+    const cancel = screen.getByRole("button", { name: "선택 취소" });
+    fireEvent.change(chat, { target: { value: "국수도 좋아요" } });
+    act(() => { fireEvent.submit(form); fireEvent.submit(form); fireEvent.click(change); fireEvent.click(cancel); });
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/chats"))).toHaveLength(1);
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/vote"))).toHaveLength(0);
+    await act(async () => loseChat(new TypeError("response lost")));
+    expect(fetcher.mock.calls.filter(([path]) => path.includes("/receipts/"))).toHaveLength(1);
+    expect(change).toBeDisabled();
+    expect(cancel).toBeDisabled();
+
+    await act(async () => finishReceipt(Response.json({ success: false }, { status: 503 })));
+    expect(cancel).toBeEnabled();
+    await act(async () => { fireEvent.click(cancel); });
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/vote"))).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "전송 여부 다시 확인" }));
+    expect(await screen.findByText("이야기를 보냈어요.")).toBeVisible();
+    expect(receiptReads).toBe(2);
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/chats"))).toHaveLength(1);
+  });
+
   it("strips the invite fragment and waits for explicit submission after disclosure", async () => {
     writeVersusSession(content.code, { code: "OLD" });
     const fetcher = vi.fn(async () => ok(content));
@@ -368,6 +490,46 @@ it.each(["new", "existing"] as const)("opens a %s World Cup lobby only with save
   await waitFor(() => expect(openLobby).toBeEnabled());
   fireEvent.click(openLobby);
   await waitFor(() => expect(screen.getByRole("button", { name: "게임 시작" })).toBeEnabled());
+});
+
+it.each(["BALANCE", "WORLD_CUP"] as const)("keeps the %s draft when switching host tabs and clears it on cancel", async (mode) => {
+  const live = stream();
+  const ready = { ...host, mode, status: "READY", schedule: [], currentMatchCode: undefined } satisfies HostState;
+  let config = mode === "BALANCE"
+    ? { mode, controlVersion: ready.controlVersion, questions: [{ question: "기존", a: "김밥", b: "국수" }] }
+    : { mode, controlVersion: ready.controlVersion, candidates: ["기존", "국수"] };
+  const fetcher = vi.fn(async (path: string) => {
+    if (path.endsWith("/state")) return ok(ready);
+    if (path.endsWith("/events")) return live.response;
+    if (path.endsWith("/config")) return ok(config);
+    throw new Error(path);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  renderRoute("/manage/game", "host");
+  await waitFor(() => expect(fetcher.mock.calls.some(([path]) => path.endsWith("/events"))).toBe(true));
+  await act(async () => live.events("snapshot", ready));
+
+  const selectTab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+  const field = mode === "BALANCE" ? "질문 내용" : "후보 1";
+  selectTab("게임 구성");
+  fireEvent.click(await screen.findByRole("button", { name: "수정" }));
+  fireEvent.change(screen.getByLabelText(field, { exact: true }), { target: { value: "저장하지 않은 편집" } });
+  selectTab("진행");
+  expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
+  selectTab("게임 구성");
+  expect(screen.getByLabelText(field, { exact: true })).toHaveValue("저장하지 않은 편집");
+  if (config.mode === "BALANCE") {
+    selectTab("진행");
+    config = { ...config, controlVersion: ready.controlVersion + 1, questions: [{ question: "변경된 서버 질문", a: "김밥", b: "국수" }] };
+    await act(async () => live.events("state", { ...ready, revision: ready.revision + 1, controlVersion: config.controlVersion }));
+    selectTab("게임 구성");
+    expect(await screen.findByRole("heading", { name: "서버의 최신 구성" })).toBeVisible();
+    expect(screen.getAllByLabelText(field, { exact: true }).map((input) => (input as HTMLTextAreaElement).value))
+      .toEqual(["변경된 서버 질문", "저장하지 않은 편집"]);
+    expect(screen.getByRole("button", { name: "저장" })).toBeDisabled();
+  }
+  fireEvent.click(screen.getByRole("button", { name: "취소" }));
+  expect(screen.getByLabelText(field, { exact: true })).toHaveValue(config.mode === "BALANCE" ? "변경된 서버 질문" : "기존");
 });
 
 it("locks on EOF and clears the participant snapshot when the state recheck confirms revocation", async () => {

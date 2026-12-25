@@ -42,6 +42,12 @@ export function useVersusStream<A extends VersusAccess>(access: A, subscribe = t
       connection?.abort();
       clearTimeout(timer);
     };
+    const endFromState = (state: State) => {
+      if (state.status === "COMPLETED") end("completed");
+      else if (access.role === "participant" && state.status === "READY" && !state.lobbyOpen) end("waiting");
+      else return false;
+      return true;
+    };
     deny.current = (error) => {
       if (signal.aborted) return;
       latest.current = null;
@@ -50,14 +56,9 @@ export function useVersusStream<A extends VersusAccess>(access: A, subscribe = t
     apply.current = (state, snapshot = false) => {
       if (signal.aborted || phase === "denied" || !acceptVersusRevision(latest.current, state, snapshot)) return;
       latest.current = state;
-      if (state.status === "COMPLETED") {
-        end("completed");
-      } else if (access.role === "participant" && state.status === "READY" && !state.lobbyOpen) {
-        end("waiting");
-      } else {
-        if (snapshot) delay = 1000;
-        update(snapshot ? "connected" : phase);
-      }
+      if (endFromState(state)) return;
+      if (snapshot) delay = 1000;
+      update(snapshot ? "connected" : phase);
     };
 
     async function connect() {
@@ -67,12 +68,8 @@ export function useVersusStream<A extends VersusAccess>(access: A, subscribe = t
         const state = await getVersusState(access, activeSignal);
         if (activeSignal.aborted) return;
         apply.current(state);
-        if (terminal()) return;
-        // Changing routes can restart this effect with a completed state at the same revision.
-        if (latest.current?.status === "COMPLETED") {
-          end("completed");
-          return;
-        }
+        // A new connection attempt can keep the previous state at the same revision.
+        if (terminal() || (latest.current && endFromState(latest.current))) return;
         if (!subscribe) {
           update("idle");
           return;
@@ -113,8 +110,9 @@ export function useVersusStream<A extends VersusAccess>(access: A, subscribe = t
     if (!signal || signal.aborted) return null;
     if (minimumRevision !== undefined && latest.current && latest.current.revision >= minimumRevision) return latest.current;
     try {
-      const state = await getVersusState(access, signal);
-      signal.throwIfAborted();
+      const readSignal = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
+      const state = await getVersusState(access, readSignal);
+      readSignal.throwIfAborted();
       apply.current(state);
       return latest.current;
     } catch (error) {
