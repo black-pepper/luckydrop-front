@@ -144,7 +144,7 @@ describe("VS 참여", () => {
     vi.stubGlobal("fetch", fetcher);
     renderRoute("/vs/game#code=FROM-LINK", "participant");
     expect(await screen.findByLabelText("초대 코드", { exact: true })).toHaveValue("FROM-LINK");
-  expect(screen.getByText("라이브 게임", { exact: true })).toBeVisible();
+    expect(screen.getByText("라이브 게임", { exact: true })).toBeVisible();
     await waitFor(() => expect(sessionStorage.getItem("luckydrop:versus:game")).toBeNull());
     expect(fetcher.mock.calls).toHaveLength(1);
   });
@@ -315,6 +315,8 @@ it("keeps results after the participant route revalidates the completed revision
     await act(async () => { finishRevalidation(ok(completed)); });
     expect(await screen.findByRole("heading", { name: "게임 결과" })).toBeVisible();
 
+    const backLink = screen.getByRole("link", { name: "돌아가기" });
+    expect(backLink).toHaveAttribute("href", "/vs/game");
     await act(async () => { window.history.back(); });
     const resultsLink = await screen.findByRole("link", { name: "결과 보기" });
     expect(window.location.pathname).toBe("/vs/game");

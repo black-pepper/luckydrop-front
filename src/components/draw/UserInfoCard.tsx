@@ -1,5 +1,5 @@
-import { ParticipantCard, ParticipantHeader, PrimaryAction } from "./ParticipantPresentation";
-import { RefreshCw, ClipboardList } from "lucide-react";
+import { NewCodeAction, ParticipantCard, ParticipantHeader, PrimaryAction } from "./ParticipantPresentation";
+import { ClipboardList } from "lucide-react";
 import RewardListCard from "./RewardListCard";
 import type { DrawStatus } from "@/api/types";
 
@@ -131,13 +131,7 @@ const UserInfoCard = ({
         />
       </ParticipantCard>
 
-      <button
-        onClick={onBack}
-        className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
-      >
-        <RefreshCw className="w-3.5 h-3.5" />
-        새 코드 입력
-      </button>
+      <NewCodeAction onClick={onBack} />
     </div>
   );
 };

@@ -205,7 +205,7 @@ export function MessageParticipant({ content: initialContent }: {
           error={error}
           initialValue={code || sharedCode}
           messageHint="주최자가 공유한 초대 코드를 입력해 주세요."
-          messageStatus={messageStatus}
+          status={messageStatus}
           onSubmit={verify}
         />
         {statusFeedback && <div className="mt-3">{statusFeedback}</div>}
