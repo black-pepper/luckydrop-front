@@ -3,16 +3,15 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Gift, MessageSquare, Swords } from "lucide-react";
 import { ApiError, createManageContent, getManageContents } from "@/api/client";
 import type { ManageContentCreateRequest, ManageContentResponse } from "@/api/types";
-import type { VersusCreateConfig } from "@/api/versus";
+import type { VersusMode } from "@/api/versus";
 import ManageLayout from "@/components/manage/ManageLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import ConfigFields, { ModeFields } from "@/components/vs/ConfigFields";
+import { ModeFields } from "@/components/vs/ConfigFields";
 import { useManageProfile } from "@/hooks/useManageProfile";
-import { normalizeVersusConfig, validateVersusConfig } from "@/lib/versus";
 import { getManageApiErrorMessage, getManageFormErrorMessage, isUncertainWrite } from "@/lib/apiError";
 import { CONTENT_TYPE_LABEL_MAP, type ContentType } from "@/lib/contentTypeConstants";
 import { dateTimeInputValue, isInvalidPeriod } from "@/lib/dateTimeInput";
@@ -30,7 +29,7 @@ const CreateContent = () => {
   const navigate = useNavigate();
   const profile = useManageProfile();
   const [contentType, setContentType] = useState<ContentType>("DRAW");
-  const [versusConfig, setVersusConfig] = useState<VersusCreateConfig>({ mode: "BALANCE" });
+  const [versusMode, setVersusMode] = useState<VersusMode>("BALANCE");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [startAt, setStartAt] = useState("");
@@ -95,7 +94,7 @@ const CreateContent = () => {
     event.preventDefault();
     if (pending.current || recovery || scope?.signal.aborted) return;
 
-    const errors = isVersus && versusConfig.mode === "WORLD_CUP" ? validateVersusConfig(versusConfig) : {};
+    const errors: Record<string, string> = {};
     const name = title.trim();
     if (!name) errors.title = "콘텐츠 이름을 입력해 주세요.";
     else if (isVersus && name.length > 60) errors.title = "콘텐츠 이름을 최대 60자로 입력해 주세요.";
@@ -114,9 +113,7 @@ const CreateContent = () => {
     let attempt: CreationAttempt | undefined;
     try {
       const payload: ManageContentCreateRequest = contentType === "VERSUS"
-        ? { type: contentType, title: name, detail: versusConfig.mode === "BALANCE"
-            ? { mode: "BALANCE" }
-            : normalizeVersusConfig(versusConfig) }
+        ? { type: contentType, title: name, detail: { mode: versusMode } }
         : { type: contentType, title: name, description: description.trim() || null, startAt: start, endAt: end };
       if (isMessage || isVersus) attempt = { payload, attemptedAt: Date.now() };
       const created = await createManageContent(payload, scope);
@@ -205,21 +202,17 @@ const CreateContent = () => {
               </div>
               {isVersus ? (
                 <>
-                  <ModeFields mode={versusConfig.mode} onChange={(mode) => {
-                    if (mode === versusConfig.mode) return;
-                    setVersusConfig(mode === "BALANCE"
-                      ? { mode }
-                      : { mode, candidates: ["", ""] });
+                  <ModeFields mode={versusMode} onChange={(mode) => {
+                    if (mode === versusMode) return;
+                    setVersusMode(mode);
                     setValidationErrors(({ title }) => title ? { title } : {});
                     setSubmitError(null);
                   }} />
-                  {versusConfig.mode === "BALANCE"
-                    ? <p className="text-sm text-muted-foreground">질문과 선택지는 생성 후 관리 화면에서 설정할 수 있습니다.</p>
-                    : <ConfigFields config={versusConfig} errors={validationErrors} onChange={(config) => {
-                        setVersusConfig(config);
-                        setValidationErrors(({ title }) => title ? { title } : {});
-                        setSubmitError(null);
-                      }} />}
+                  <p className="text-sm text-muted-foreground">
+                    {versusMode === "BALANCE"
+                      ? "질문과 선택지는 생성 후 관리 화면에서 설정할 수 있습니다."
+                      : "후보는 생성 후 관리 화면에서 등록할 수 있습니다."}
+                  </p>
                 </>
               ) : (
                 <>

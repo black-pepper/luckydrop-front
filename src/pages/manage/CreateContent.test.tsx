@@ -256,7 +256,8 @@ it("shares the content form across DRAW, MESSAGE, and VERSUS without showing wiz
   expect(basicInfoCard).toContainElement(screen.getByText("질문과 선택지는 생성 후 관리 화면에서 설정할 수 있습니다."));
   expect(screen.queryByLabelText(/질문 내용|선택지 [AB]/)).toBeNull();
   fireEvent.click(button("이상형 월드컵"));
-  expect(basicInfoCard).toContainElement(input("후보 1"));
+  expect(basicInfoCard).toContainElement(screen.getByText("후보는 생성 후 관리 화면에서 등록할 수 있습니다."));
+  expect(screen.queryByLabelText(/^후보 \d/)).toBeNull();
   fireEvent.click(button("밸런스 게임"));
   expect(button("생성하기")).toBeVisible();
   expect(screen.queryByRole("button", { name: /이전|다음/ })).toBeNull();
@@ -276,29 +277,17 @@ it.each(["BALANCE", "WORLD_CUP"] as const)("validates and creates %s in the same
   vi.stubGlobal("fetch", fetch);
   showCreateContent();
   fillBalance();
-  if (mode === "BALANCE") {
-    fill("콘텐츠 이름 (필수)", " ");
-    submit();
-    expect(input("콘텐츠 이름 (필수)")).toHaveAttribute("aria-invalid", "true");
-    fill("콘텐츠 이름 (필수)", "  게임  ");
-    expect(screen.queryByLabelText(/질문 내용|선택지 [AB]/)).toBeNull();
-  } else {
-    fireEvent.click(button("이상형 월드컵"));
-    expect(screen.queryByLabelText("질문 내용")).toBeNull();
-    fireEvent.click(button("후보 2 삭제"));
-    submit();
-    expect(screen.getByText("후보를 2명 이상 추가해 주세요.")).toBeVisible();
-    fireEvent.click(button("후보 추가"));
-    fill("후보 1", " 게임 ");
-    fill("후보 2", " 영화 ");
-  }
+  if (mode === "WORLD_CUP") fireEvent.click(button("이상형 월드컵"));
+  fill("콘텐츠 이름 (필수)", " ");
+  submit();
+  expect(input("콘텐츠 이름 (필수)")).toHaveAttribute("aria-invalid", "true");
+  fill("콘텐츠 이름 (필수)", "  게임  ");
+  expect(screen.queryByLabelText(/질문 내용|선택지 [AB]|^후보 \d/)).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
   submit();
 
   expect(await screen.findByRole("heading", { name: "NEW/CODE" })).toBeVisible();
-  const detail = mode === "BALANCE"
-    ? { mode }
-    : { mode, candidates: ["게임", "영화"] };
+  const detail = { mode };
   expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/manage/contents", expect.objectContaining({
     method: "POST",
     headers: expect.objectContaining({ Authorization: "Bearer fixture-session" }),
@@ -314,20 +303,18 @@ it("prevents duplicate VS creation while pending and keeps API field errors in t
   showCreateContent();
   fillBalance();
   fireEvent.click(button("이상형 월드컵"));
-  fill("후보 1", " 게임 ");
-  fill("후보 2", " 영화 ");
   submit();
-  expect(input("후보 2")).toBeDisabled();
+  expect(input("콘텐츠 이름 (필수)")).toBeDisabled();
   fireEvent.submit(button("생성 중...").closest("form"));
 
   resolve(Response.json({
     success: false,
-    message: "후보를 확인해 주세요.",
-    fieldErrors: { "detail.candidates[1]": "후보를 확인해 주세요." },
+    message: "콘텐츠 이름을 확인해 주세요.",
+    fieldErrors: { title: "콘텐츠 이름을 확인해 주세요." },
   }, { status: 400 }));
   await waitFor(() => expect(button("생성하기")).toBeEnabled());
-  expect(input("후보 2")).toHaveAttribute("aria-invalid", "true");
-  expect(input("후보 2")).toHaveValue(" 영화 ");
+  expect(input("콘텐츠 이름 (필수)")).toHaveAttribute("aria-invalid", "true");
+  expect(input("콘텐츠 이름 (필수)")).toHaveValue("  게임  ");
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 

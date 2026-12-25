@@ -9,7 +9,7 @@ export type VersusQuestion = { question: string; a: string; b: string };
 export type VersusConfig =
   | { mode: "BALANCE"; questions: VersusQuestion[] }
   | { mode: "WORLD_CUP"; candidates: string[] };
-export type VersusCreateConfig = { mode: "BALANCE" } | Extract<VersusConfig, { mode: "WORLD_CUP" }>;
+export type VersusCreateConfig = { mode: VersusMode };
 export type SavedVersusConfig = VersusConfig & { controlVersion: number };
 export type VersusInvitation = { mode: VersusMode; status: VersusStatus; lobbyOpen: boolean; nickname: string };
 

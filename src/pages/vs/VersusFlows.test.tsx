@@ -297,6 +297,79 @@ it("creates an unconfigured balance game and opens the lobby only after saving i
   expect(writes.map(([path]) => path)).toEqual(["/api/manage/contents", "/api/manage/contents/game/versus/actions", "/api/manage/contents/game/invitation-codes"]);
 });
 
+it.each(["new", "existing"] as const)("opens a %s World Cup lobby only with saved candidates", async (kind) => {
+  const live = stream();
+  const existing = kind === "existing";
+  const version = existing ? 4 : 0;
+  let ready: HostState = { ...host, mode: "WORLD_CUP", status: "READY", schedule: [], currentMatchCode: undefined, controlVersion: version };
+  let candidates = existing ? ["산책", "독서"] : [];
+  const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
+    if (path === "/api/manage/contents" && options?.method === "POST") {
+      expect(JSON.parse(String(options.body))).toEqual({ type: "VERSUS", title: "경기", detail: { mode: "WORLD_CUP" } });
+      return ok(content);
+    }
+    if (path === "/api/manage/contents/game") return ok(content);
+    if (path.endsWith("/events")) return live.response;
+    if (path.endsWith("/state")) return ok(ready);
+    if (path.endsWith("/config")) {
+      if (options?.method === "PUT") {
+        expect(JSON.parse(String(options.body))).toEqual({
+          mode: "WORLD_CUP", expectedControlVersion: 0, candidates: ["산책", "독서"],
+        });
+        candidates = ["산책", "독서"];
+        ready = { ...ready, controlVersion: 1, revision: 2 };
+      }
+      return ok({ mode: "WORLD_CUP", controlVersion: ready.controlVersion, candidates });
+    }
+    if (path.endsWith("/actions")) {
+      expect(JSON.parse(String(options?.body))).toEqual({ action: "OPEN_LOBBY", expectedControlVersion: existing ? 4 : 1 });
+      ready = { ...ready, lobbyOpen: true, controlVersion: ready.controlVersion + 1, revision: ready.revision + 1 };
+      return ok({ revision: ready.revision });
+    }
+    throw new Error(path);
+  });
+
+  vi.stubGlobal("fetch", fetcher);
+  if (existing) {
+    renderRoute("/manage/game", "host");
+  } else {
+    renderRoute("/manage/create", "create");
+    fireEvent.click(screen.getByRole("button", { name: "라이브 게임" }));
+    fireEvent.click(screen.getByRole("button", { name: "이상형 월드컵" }));
+    fireEvent.change(screen.getByLabelText("콘텐츠 이름 (필수)"), { target: { value: "경기" } });
+    expect(screen.queryByLabelText(/^후보 \d/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "생성하기" }));
+  }
+
+  await waitFor(() => expect(fetcher.mock.calls.some(([path]) => path.endsWith("/events"))).toBe(true));
+  await act(async () => live.events("snapshot", ready));
+  if (!existing) {
+    const openSetup = await screen.findByRole("button", { name: "게임 구성으로 이동" });
+    expect(screen.queryByRole("button", { name: "대기 열기" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "게임 시작" })).toBeNull();
+    fireEvent.click(openSetup);
+    expect(await screen.findByRole("heading", { name: "후보 0명" })).toBeVisible();
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/config"))).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "수정" }));
+    fireEvent.click(screen.getByRole("button", { name: "후보 추가" }));
+    fireEvent.change(screen.getByLabelText("후보 1", { exact: true }), { target: { value: " 산책 " } });
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    expect(screen.getByText("후보를 2명 이상 추가해 주세요.")).toBeVisible();
+    expect(fetcher.mock.calls.some(([path, options]) => path.endsWith("/actions") || options?.method === "PUT")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "후보 추가" }));
+    fireEvent.change(screen.getByLabelText("후보 2", { exact: true }), { target: { value: " 독서 " } });
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    expect(await screen.findByText("게임 구성을 저장했습니다.")).toBeVisible();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "진행" }), { button: 0 });
+  }
+
+  const openLobby = await screen.findByRole("button", { name: "대기 열기" });
+  await waitFor(() => expect(openLobby).toBeEnabled());
+  fireEvent.click(openLobby);
+  await waitFor(() => expect(screen.getByRole("button", { name: "게임 시작" })).toBeEnabled());
+});
+
 it("locks on EOF and clears the participant snapshot when the state recheck confirms revocation", async () => {
   const live = stream();
   let revoked = false;
