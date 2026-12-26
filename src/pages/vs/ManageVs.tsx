@@ -309,14 +309,16 @@ export default function ManageVs({ content, onUpdated }: {
   async function run(task: (signal: AbortSignal) => Promise<{ revision: number } | void>) {
     if (disabled || operation.current) return;
     const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, account.signal]);
     operation.current = controller;
     setBusy(true);
     setCommandError("");
     try {
-      const result = await task(AbortSignal.any([controller.signal, account.signal, AbortSignal.timeout(15000)]));
-      if (!controller.signal.aborted) await refresh(result ? result.revision : undefined);
+      const result = await task(AbortSignal.any([signal, AbortSignal.timeout(15000)]));
+      const current = await refresh(result ? result.revision : undefined, signal);
+      if (!current && !signal.aborted) setCommandError("최신 게임 상태를 불러오지 못했습니다. 연결되면 진행 상태가 표시됩니다.");
     } catch (failure) {
-      if (controller.signal.aborted || account.signal.aborted) return;
+      if (signal.aborted) return;
       if (isVersusAccessError(failure)) {
         reportAccessError(failure);
         return;
@@ -327,17 +329,17 @@ export default function ManageVs({ content, onUpdated }: {
       } else if (failure instanceof ApiError && failure.errorCode === "VERSUS_PARTICIPANT_REQUIRED") {
         setCommandError("참여자가 1명 이상 입장한 뒤 시작해 주세요.");
       } else if (failure instanceof ApiError && failure.status === 409) {
-        await refresh();
-        setCommandError("다른 곳에서 게임을 변경했습니다. 현재 진행 상태를 확인해 주세요.");
+        await refresh(undefined, signal);
+        if (!signal.aborted) setCommandError("다른 곳에서 게임을 변경했습니다. 현재 진행 상태를 확인해 주세요.");
       } else if (isUncertainWrite(failure) && !(failure instanceof ApiError && failure.status === 429)) {
-        await refresh();
-        setCommandError("요청의 결과를 확인하지 못했습니다. 현재 상태를 확인해 주세요.");
+        await refresh(undefined, signal);
+        if (!signal.aborted) setCommandError("요청의 결과를 확인하지 못했습니다. 현재 상태를 확인해 주세요.");
       } else {
         setCommandError(getManageApiErrorMessage(failure, "요청을 처리하지 못했습니다."));
       }
     } finally {
       operation.current = null;
-      if (!controller.signal.aborted && !account.signal.aborted) setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
 

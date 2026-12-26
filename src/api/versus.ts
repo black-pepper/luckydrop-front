@@ -105,13 +105,46 @@ function write(method: string, body: object, signal: AbortSignal) {
   return { method, body: JSON.stringify(body), signal };
 }
 
+const STATE_REQUEST_TIMEOUT_MS = 10000;
+
+async function withinStateDeadline<T>(signal: AbortSignal, task: (signal: AbortSignal) => Promise<T>) {
+  signal.throwIfAborted();
+  const deadline = new AbortController();
+  const requestSignal = AbortSignal.any([signal, deadline.signal]);
+  const timer = setTimeout(() => {
+    deadline.abort(new DOMException("게임 상태 응답 시간이 초과되었습니다.", "TimeoutError"));
+  }, STATE_REQUEST_TIMEOUT_MS);
+  let rejectOnAbort: () => void = () => {};
+  // Auth session lookup, unlike fetch, cannot be interrupted by an AbortSignal.
+  const aborted = new Promise<never>((_, reject) => {
+    rejectOnAbort = () => reject(requestSignal.reason);
+    requestSignal.addEventListener("abort", rejectOnAbort, { once: true });
+  });
+  try {
+    const result = await Promise.race([aborted, task(requestSignal)]);
+    requestSignal.throwIfAborted();
+    return result;
+  } finally {
+    clearTimeout(timer);
+    requestSignal.removeEventListener("abort", rejectOnAbort);
+  }
+}
+
 export function getVersusState<A extends VersusAccess>(access: A, signal: AbortSignal) {
-  return versusRequest<StateForRole[A["role"]]>(access, access.role === "main" ? "/main" : "/state", { signal });
+  return withinStateDeadline(signal, (requestSignal) =>
+    versusRequest<StateForRole[A["role"]]>(access, access.role === "main" ? "/main" : "/state", { signal: requestSignal }));
 }
 
 export function openVersusEvents(access: VersusAccess, signal: AbortSignal) {
   const resource = access.role === "main" ? "/main/events" : "/events";
-  return openEventStream(`${versusPath(access)}${resource}`, signal, access);
+  return withinStateDeadline(signal, async (requestSignal) => {
+    const response = await openEventStream(`${versusPath(access)}${resource}`, requestSignal, access);
+    if (requestSignal.aborted) {
+      void response.body?.cancel().catch(() => {});
+      requestSignal.throwIfAborted();
+    }
+    return response;
+  });
 }
 
 export const getVersusConfig = (access: HostAccess, signal: AbortSignal) =>

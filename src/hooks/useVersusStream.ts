@@ -84,6 +84,7 @@ export function useVersusStream<A extends VersusAccess>(access: A, subscribe = t
         if (!activeSignal.aborted) throw new Error("게임 상태 연결이 종료되었습니다.");
       } catch (error) {
         if (activeSignal.aborted) return;
+        connection.abort();
         if (isVersusAccessError(error)) {
           deny.current(error);
           return;
@@ -105,15 +106,17 @@ export function useVersusStream<A extends VersusAccess>(access: A, subscribe = t
     };
   }, [access, attempt, subscribe]);
 
-  const refresh = useCallback(async (minimumRevision?: number) => {
-    const signal = owner.current?.signal;
-    if (!signal || signal.aborted) return null;
+  const refresh = useCallback(async (minimumRevision?: number, operationSignal?: AbortSignal) => {
+    const ownerSignal = owner.current?.signal;
+    if (!ownerSignal || session.current !== access) return null;
+    const signal = operationSignal ? AbortSignal.any([ownerSignal, operationSignal]) : ownerSignal;
+    if (signal.aborted) return null;
     if (minimumRevision !== undefined && latest.current && latest.current.revision >= minimumRevision) return latest.current;
     try {
-      const readSignal = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
-      const state = await getVersusState(access, readSignal);
-      readSignal.throwIfAborted();
+      const state = await getVersusState(access, signal);
+      signal.throwIfAborted();
       apply.current(state);
+      if (minimumRevision !== undefined && (latest.current?.revision ?? -1) < minimumRevision) return null;
       return latest.current;
     } catch (error) {
       if (signal.aborted) return null;

@@ -22,8 +22,9 @@ import { matchProgress, matchTitle, modeLabel, versusPath } from "@/lib/versus";
 import { readVersusSession, writeVersusSession } from "@/lib/versusSession";
 
 type Session = { id: string; code: string; detail: VersusInvitation; chatRequestId?: string };
-type RefreshState = (revision?: number) => Promise<ParticipantState | null>;
+type RefreshState = (revision?: number, signal?: AbortSignal) => Promise<ParticipantState | null>;
 type ErrorHandler = (error: unknown) => void;
+type PendingReceipt = { requestId: string; onAccepted?: () => void };
 
 function PlayMatch({ access, match, state, active, refresh, onAccessError, onRateLimit, seconds,
   chatSeconds, chatPending, receiptNeedsCheck, receiptMessage, operationRef, onChat }: {
@@ -31,9 +32,10 @@ function PlayMatch({ access, match, state, active, refresh, onAccessError, onRat
   onAccessError: ErrorHandler; onRateLimit: ErrorHandler; seconds: number; chatSeconds: number;
   chatPending: boolean; receiptNeedsCheck: boolean; receiptMessage: string;
   operationRef: RefObject<AbortController | null>;
-  onChat: (matchCode: string, body: string) => Promise<boolean>;
+  onChat: (matchCode: string, body: string, onAccepted: () => void) => Promise<void>;
 }) {
-  const [body, setBody] = useState("");
+  const [draft, setDraft] = useState({ body: "" });
+  const { body } = draft;
   const [error, setError] = useState("");
   const [voting, setVoting] = useState(false);
   const vote = useRef<AbortController | null>(null);
@@ -58,7 +60,10 @@ function PlayMatch({ access, match, state, active, refresh, onAccessError, onRat
     setError("");
     try {
       const accepted = await voteVersus(access, match.matchCode, side, state.voteVersion, requestId, signal);
-      if (!controller.signal.aborted) await refresh(accepted.revision);
+      const current = await refresh(accepted.revision, controller.signal);
+      if (!current && !controller.signal.aborted) {
+        setError("최신 선택을 불러오지 못했어요. 연결되면 선택이 표시돼요.");
+      }
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (isVersusAccessError(failure)) onAccessError(failure);
@@ -66,7 +71,7 @@ function PlayMatch({ access, match, state, active, refresh, onAccessError, onRat
         onRateLimit(failure);
         setError(getApiErrorMessage(failure, "선택을 저장하지 못했어요."));
       } else {
-        const current = await refresh();
+        const current = await refresh(undefined, controller.signal);
         if (controller.signal.aborted) return;
         if (!current) {
           setError("선택을 확인하지 못했어요. 연결되면 최신 선택이 표시돼요.");
@@ -85,10 +90,12 @@ function PlayMatch({ access, match, state, active, refresh, onAccessError, onRat
     }
   }
 
-  async function submitChat(event: React.FormEvent) {
+  function submitChat(event: React.FormEvent) {
     event.preventDefault();
     if (!canChat || operationRef.current || !body.trim()) return;
-    if (await onChat(match.matchCode, body.trim())) setBody("");
+    void onChat(match.matchCode, body.trim(), () => {
+      setDraft((current) => current === draft ? { body: "" } : current);
+    });
   }
 
   return (
@@ -122,11 +129,11 @@ function PlayMatch({ access, match, state, active, refresh, onAccessError, onRat
         {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       </div>
       {match.phase === "OPEN" && (
-        <form className="space-y-3 border-t pt-5" onSubmit={(event) => void submitChat(event)}>
+        <form className="space-y-3 border-t pt-5" onSubmit={submitChat}>
           <Label htmlFor="vs-chat">내 선택에 한마디</Label>
           <Textarea id="vs-chat" className="min-h-24 resize-none rounded-2xl bg-card px-4 py-3 text-base" value={body} maxLength={80}
             disabled={!active || state.side === null || !state.chatEnabled || checkingChat || voting}
-            onChange={(event) => setBody(event.target.value)}
+            onChange={(event) => setDraft({ body: event.target.value })}
             placeholder={!state.chatEnabled ? "주최자가 채팅을 잠시 멈췄어요" : state.side ? "이 선택을 고른 이유가 있나요?" : "먼저 선택해 주세요"} />
           <p className="text-right text-sm text-muted-foreground">{body.length} / 80자 · 3초 간격</p>
           <PrimaryAction className="flex items-center justify-center gap-2" disabled={!canChat || !body.trim()} type="submit">
@@ -166,7 +173,7 @@ function Joined({ access, nickname, title, mode, results, initialRequestId, onLe
   const [receiptMessage, setReceiptMessage] = useState("");
   const [chatPending, setChatPending] = useState(false);
   const [receiptNeedsCheck, setReceiptNeedsCheck] = useState(Boolean(initialRequestId));
-  const pendingReceipt = useRef(initialRequestId);
+  const pendingReceipt = useRef<PendingReceipt | undefined>(initialRequestId ? { requestId: initialRequestId } : undefined);
   const operationRef = useRef<AbortController | null>(null);
   const queryClient = useQueryClient();
   const contentCode = access.contentCode;
@@ -182,37 +189,36 @@ function Joined({ access, nickname, title, mode, results, initialRequestId, onLe
     if (phase === "denied") onRevoked(error);
   }, [phase, error, onRevoked]);
 
-  const storeRequest = useCallback((requestId?: string) => {
-    pendingReceipt.current = requestId;
-    writeVersusSession(contentCode, { code: access.invitationCode, chatRequestId: requestId });
-    setReceiptNeedsCheck(Boolean(requestId));
+  const storeRequest = useCallback((pending?: PendingReceipt) => {
+    pendingReceipt.current = pending;
+    writeVersusSession(contentCode, { code: access.invitationCode, chatRequestId: pending?.requestId });
+    setReceiptNeedsCheck(Boolean(pending));
   }, [access.invitationCode, contentCode]);
 
-  const checkReceipt = useCallback(async (requestId: string, controller: AbortController) => {
+  const checkReceipt = useCallback(async (pending: PendingReceipt, controller: AbortController) => {
     try {
-      const receipt = await getVersusChatReceipt(access, requestId, AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]));
-      if (controller.signal.aborted) return false;
+      const receipt = await getVersusChatReceipt(access, pending.requestId, AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]));
+      if (controller.signal.aborted) return;
       storeRequest(undefined);
+      if (receipt.accepted) pending.onAccepted?.();
       setReceiptMessage(receipt.accepted ? "이야기를 보냈어요." : "전송을 확인하지 못했어요. 다시 보내려면 전송 버튼을 눌러 주세요.");
-      return receipt.accepted;
     } catch (failure) {
-      if (controller.signal.aborted) return false;
+      if (controller.signal.aborted) return;
       if (isVersusAccessError(failure)) reportAccessError(failure);
       onRateLimit(failure);
       setReceiptNeedsCheck(true);
       setReceiptMessage("전송 여부를 확인하지 못했어요.");
-      return false;
     }
   }, [access, reportAccessError, onRateLimit, storeRequest]);
 
   const recoverReceipt = useCallback(async () => {
-    const requestId = pendingReceipt.current;
-    if (!requestId || operationRef.current || seconds) return;
+    const pending = pendingReceipt.current;
+    if (!pending || operationRef.current || seconds) return;
     const controller = new AbortController();
     operationRef.current = controller;
     setChatPending(true);
     try {
-      await checkReceipt(requestId, controller);
+      await checkReceipt(pending, controller);
     } finally {
       if (operationRef.current === controller) operationRef.current = null;
       if (!controller.signal.aborted) setChatPending(false);
@@ -223,36 +229,37 @@ function Joined({ access, nickname, title, mode, results, initialRequestId, onLe
     if (initialRequestId && (phase === "connected" || phase === "completed" || phase === "waiting" || phase === "idle")) void recoverReceipt();
   }, [initialRequestId, phase, recoverReceipt]);
 
-  async function chat(matchCode: string, body: string) {
-    if (operationRef.current || pendingReceipt.current || seconds || chatSeconds || phase !== "connected") return false;
+  async function chat(matchCode: string, body: string, onAccepted: () => void) {
+    if (operationRef.current || pendingReceipt.current || seconds || chatSeconds || phase !== "connected") return;
     const controller = new AbortController();
     operationRef.current = controller;
     const requestId = crypto.randomUUID();
-    storeRequest(requestId);
+    const pending = { requestId, onAccepted };
+    storeRequest(pending);
     setChatPending(true);
     setReceiptMessage("");
     try {
       const accepted = await sendVersusChat(access, matchCode, body, requestId, AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]));
-      if (controller.signal.aborted) return false;
+      if (controller.signal.aborted) return;
       storeRequest(undefined);
       deferUntil(Date.parse(accepted.acceptedAt) + 3000);
       setReceiptMessage("이야기를 보냈어요.");
-      return true;
+      onAccepted();
     } catch (failure) {
-      if (controller.signal.aborted) return false;
+      if (controller.signal.aborted) return;
       if (failure instanceof ApiError && failure.status < 500) {
         storeRequest(undefined);
         if (isVersusAccessError(failure)) reportAccessError(failure);
         if (failure.errorCode === "VERSUS_CHAT_RATE_LIMIT") onChatRateLimit(failure);
         else onRateLimit(failure);
-        if (failure.status === 409) await refresh();
-        if (controller.signal.aborted) return false;
+        if (failure.status === 409) await refresh(undefined, controller.signal);
+        if (controller.signal.aborted) return;
         setReceiptMessage(failure.errorCode === "VERSUS_CHAT_RATE_LIMIT"
           ? "전송 간격이 지나면 다시 보내 주세요."
           : getApiErrorMessage(failure, "이야기를 보내지 못했어요."));
-        return false;
+        return;
       }
-      return await checkReceipt(requestId, controller);
+      await checkReceipt(pending, controller);
     } finally {
       if (operationRef.current === controller) operationRef.current = null;
       if (!controller.signal.aborted) setChatPending(false);
