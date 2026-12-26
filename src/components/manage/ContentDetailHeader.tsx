@@ -9,6 +9,7 @@ interface Props {
   type: string;
   code: string;
   shareLink: string;
+  sharePath?: string;
   copied: boolean;
   onCopy: () => void;
 }
@@ -18,6 +19,7 @@ export function ContentDetailHeader({
   type,
   code,
   shareLink,
+  sharePath = `/draw/${code}`,
   copied,
   onCopy,
 }: Props) {
@@ -43,7 +45,7 @@ export function ContentDetailHeader({
       </div>
       <div className="flex max-w-full items-center gap-2 overflow-hidden rounded-md bg-muted px-3 py-1.5 text-xs">
         <Link
-          to={`/draw/${code}`}
+          to={sharePath}
           className="truncate text-muted-foreground"
           title={shareLink}
         >

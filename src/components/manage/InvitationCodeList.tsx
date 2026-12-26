@@ -1,3 +1,4 @@
+import type { ContentType } from "@/lib/contentTypeConstants";
 import { isDigitsOnly } from "@/lib/formValidation";
 import { useId, type ReactNode } from "react";
 import { Plus, Check, Copy, Pencil, Trash2, X } from "lucide-react";
@@ -16,14 +17,16 @@ export interface InvitationCodeFormState {
   expiresAt: string;
 }
 
-export function InvitationCodeFields({ form, onChange, errors, isEdit, singleUse, disabled }: {
+export function InvitationCodeFields({ form, onChange, errors, isEdit, type, disabled }: {
   form: InvitationCodeFormState;
   onChange: (form: InvitationCodeFormState) => void;
   errors?: Record<string, string>;
   isEdit?: boolean;
-  singleUse: boolean;
+  type: ContentType;
   disabled: boolean;
 }) {
+  const singleUse = type === "MESSAGE";
+  const versus = type === "VERSUS";
   const id = useId();
   const fieldError = (field: keyof InvitationCodeFormState) => errors?.[field] &&
     <p role="alert" className="text-sm text-destructive">{errors[field]}</p>;
@@ -40,13 +43,13 @@ export function InvitationCodeFields({ form, onChange, errors, isEdit, singleUse
       )}
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label htmlFor={id + "-name"} className="text-sm">{singleUse ? "이름 (필수)" : "참여자 이름"}</Label>
+          <Label htmlFor={id + "-name"} className="text-sm">{versus ? "닉네임 (필수)" : singleUse ? "이름 (필수)" : "참여자 이름"}</Label>
           <Input id={id + "-name"} disabled={disabled} aria-required="true" aria-invalid={Boolean(errors?.name)}
-            placeholder={singleUse ? "예: 동료 초대" : "참여자 이름"}
+            placeholder={versus ? "공개 닉네임" : singleUse ? "예: 동료 초대" : "참여자 이름"}
             value={form.name} onChange={(e) => onChange({ ...form, name: e.target.value })} />
           {fieldError("name")}
         </div>
-        <div className="space-y-1.5">
+        {!versus && <div className="space-y-1.5">
           <Label htmlFor={id + "-count"} className="text-sm">허용 횟수</Label>
           <Input id={id + "-count"} readOnly={singleUse} disabled={disabled} type="number" inputMode="numeric" min={0}
             aria-required={!singleUse} aria-invalid={Boolean(errors?.allowedDrawCount)}
@@ -56,7 +59,7 @@ export function InvitationCodeFields({ form, onChange, errors, isEdit, singleUse
               if (isDigitsOnly(value)) onChange({ ...form, allowedDrawCount: value });
             }} />
           {fieldError("allowedDrawCount")}
-        </div>
+        </div>}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={id + "-expiry"} className="text-sm">만료일 (선택)</Label>
@@ -112,6 +115,7 @@ interface CodeRow {
   active: boolean;
 }
 interface ListProps<T extends CodeRow> {
+  type: ContentType;
   inviteCodes: T[];
   inviteCodesLoading?: boolean;
   inviteCodesError?: string | null;
@@ -132,6 +136,7 @@ interface ListProps<T extends CodeRow> {
   disabled?: boolean;
 }
 export function InvitationCodeList<T extends CodeRow>({
+  type,
   inviteCodes,
   inviteCodesLoading,
   inviteCodesError,
@@ -151,10 +156,11 @@ export function InvitationCodeList<T extends CodeRow>({
   onDelete,
   disabled,
 }: ListProps<T>) {
+  const versus = type === "VERSUS";
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between pb-2">
-        <CardTitle className="text-base">추첨 코드 목록</CardTitle>
+        <CardTitle className="text-base">{versus ? "초대 코드 목록" : "추첨 코드 목록"}</CardTitle>
         {!addForm && (
           <div className="flex gap-2">
             <Button size="sm" variant="outline" disabled={disabled} onClick={onBatchAdd}>일괄 추가</Button>
@@ -190,9 +196,11 @@ export function InvitationCodeList<T extends CodeRow>({
               <thead>
                 <tr className="border-b text-left text-muted-foreground">
                   <th className="px-5 py-2">코드</th>
-                  <th className="px-5 py-2">이름</th>
-                  <th className="px-5 py-2 text-center">허용/사용</th>
-                  <th className="px-5 py-2 text-center">남은 횟수</th>
+                  <th className="px-5 py-2">{versus ? "닉네임" : "이름"}</th>
+                  {!versus && <>
+                    <th className="px-5 py-2 text-center">허용/사용</th>
+                    <th className="px-5 py-2 text-center">남은 횟수</th>
+                  </>}
                   <th className="px-5 py-2 text-center">활성</th>
                   <th className="px-5 py-2" />
                 </tr>
@@ -201,17 +209,17 @@ export function InvitationCodeList<T extends CodeRow>({
                 {inviteCodes.length === 0 && (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={versus ? 4 : 6}
                       className="px-5 py-6 text-center text-muted-foreground"
                     >
-                      등록된 추첨 코드가 없습니다
+                      {versus ? "등록된 초대 코드가 없습니다." : "등록된 추첨 코드가 없습니다"}
                     </td>
                   </tr>
                 )}
                 {inviteCodes.map((c) =>
                   editingCodeId === c.id ? (
                     <tr key={c.id}>
-                      <td colSpan={6} className="px-3 py-2">
+                      <td colSpan={versus ? 4 : 6} className="px-3 py-2">
                         {editForm}
                       </td>
                     </tr>
@@ -223,6 +231,7 @@ export function InvitationCodeList<T extends CodeRow>({
                       <td className="px-5 py-2.5 text-foreground">
                         {c.name || "—"}
                       </td>
+                      {!versus && <>
                       <td className="px-5 py-2.5 text-center text-muted-foreground">
                         {c.allowedDrawCount} / {c.usedDrawCount}
                       </td>
@@ -235,6 +244,7 @@ export function InvitationCodeList<T extends CodeRow>({
                           {c.remainingCount}
                         </Badge>
                       </td>
+                      </>}
                       <td className="px-5 py-2.5 text-center">
                         <Badge variant={c.active ? "default" : "secondary"}>
                           {c.active ? "활성" : "비활성"}

@@ -1,3 +1,4 @@
+import type { VersusCreateConfig, VersusInvitation } from "./versus";
 import type { ContentType } from "@/lib/contentTypeConstants";
 
 // API response wrapper
@@ -35,7 +36,8 @@ export interface InvitationAccessRequest {
 
 export type InvitationVerifyResponse =
   | { type: "DRAW"; detail: CodeVerifyResponse }
-  | { type: "MESSAGE"; detail: MessageSubmissionResponse };
+  | { type: "MESSAGE"; detail: MessageSubmissionResponse }
+  | { type: "VERSUS"; detail: VersusInvitation };
 
 export interface DrawResponse {
   drawResultId: number;
@@ -98,7 +100,7 @@ interface ContentDetail {
 }
 
 export type ParticipantContentDetailResponse = ContentDetail & (
-  | { type: "DRAW"; submissionStatus?: never }
+  | { type: "DRAW" | "VERSUS"; submissionStatus?: never }
   | { type: "MESSAGE"; submissionStatus: MessageSubmissionStatus }
 );
 
@@ -112,9 +114,10 @@ export interface ManageContentUpdateRequest {
   endAt?: string | null;
 }
 
-export interface ManageContentCreateRequest extends ManageContentUpdateRequest {
-  type: ContentType;
-}
+export type ManageContentCreateRequest = ManageContentUpdateRequest & (
+  | { type: Exclude<ContentType, "VERSUS">; detail?: never }
+  | { type: "VERSUS"; detail: VersusCreateConfig }
+);
 
 export interface ManageContentDeleteResponse {
   code: string;

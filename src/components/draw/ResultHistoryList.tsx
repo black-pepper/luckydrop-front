@@ -1,3 +1,4 @@
+import { BackAction } from "./ParticipantPresentation";
 import type { ReactNode } from "react";
 import type { DrawResultResponse } from "@/api/types";
 import { ClipboardList, ArrowLeft } from "lucide-react";
@@ -74,13 +75,10 @@ const ResultHistoryList = ({ results, loading, error, rewards, historyOnly, onBa
 
       {rewards}
       <div className="w-full space-y-2">
-        <button
-          onClick={onBack}
-          className="w-full h-12 rounded-2xl bg-muted text-muted-foreground font-semibold hover:bg-muted/80 transition-colors flex items-center justify-center gap-1.5"
-        >
+        <BackAction onClick={onBack}>
           <ArrowLeft className="w-4 h-4" />
           돌아가기
-        </button>
+        </BackAction>
         <button
           onClick={onReset}
           className="w-full text-xs text-muted-foreground/60 hover:text-muted-foreground transition-colors py-2"

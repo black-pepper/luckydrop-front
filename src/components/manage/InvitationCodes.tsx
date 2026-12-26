@@ -10,25 +10,26 @@ import { getManageApiErrorMessage, getManageFormErrorMessage, isUncertainWrite }
 import type { ContentType } from "@/lib/contentTypeConstants";
 import { dateTimeInputValue, toLocalDateTimeInput } from "@/lib/dateTimeInput";
 import { parseNonNegativeInteger } from "@/lib/formValidation";
+import { versusPath } from "@/lib/versus";
 import { generateCode } from "@/lib/utils";
 
 function validateCode(
   form: InvitationCodeFormState,
-  singleUse: boolean,
+  type: ContentType,
   original?: ManageInvitationCodeResponse,
 ) {
   const errors: Record<string, string> = {};
-  const name = singleUse && !original ? form.name.trim() : form.name;
+  const name = type === "VERSUS" || (type === "MESSAGE" && !original) ? form.name.trim() : form.name;
   const count = parseNonNegativeInteger(form.allowedDrawCount);
   const expiresAt = dateTimeInputValue(form.expiresAt, original?.expiresAt);
-  if (!name.trim()) errors.name = "이름을 입력해 주세요.";
-  if (!singleUse) {
+  if (!name.trim()) errors.name = type === "VERSUS" ? "닉네임을 입력해 주세요." : "이름을 입력해 주세요.";
+  if (type === "DRAW") {
     if (count.kind === "empty") errors.allowedDrawCount = "허용 횟수를 입력해 주세요.";
     if (count.kind === "invalid" || (count.kind === "valid" && count.value > 2_147_483_647)) {
       errors.allowedDrawCount = "허용 횟수는 0 이상의 정수여야 합니다.";
     }
   }
-  return { errors, name, allowedDrawCount: !singleUse && count.kind === "valid" ? count.value : undefined, expiresAt };
+  return { errors, name, allowedDrawCount: type === "DRAW" && count.kind === "valid" ? count.value : undefined, expiresAt };
 }
 
 interface NewCode { key: number; form: InvitationCodeFormState }
@@ -40,12 +41,15 @@ type Write = { success: string; fields?: string[]; closeForm?: boolean };
 const createFields = ["code", "name", "allowedDrawCount", "expiresAt"];
 const editFields = ["name", "allowedDrawCount", "expiresAt", "active"];
 
-export function InvitationCodes({ contentCode, type, active = true }: {
+export function InvitationCodes({ contentCode, type, active = true, onChanged }: {
   contentCode: string;
   type: ContentType;
   active?: boolean;
+  onChanged?: () => void;
 }) {
   const singleUse = type === "MESSAGE";
+  const versus = type === "VERSUS";
+  const codeLabel = versus ? "초대 코드" : "추첨 코드";
   const [{ rows, loadError }, setList] = useState<{ rows?: ManageInvitationCodeResponse[]; loadError?: string }>({});
   const [editor, setEditor] = useState<Editor | null>(null);
   const [busy, setBusy] = useState<"list" | "action" | null>(null);
@@ -62,10 +66,10 @@ export function InvitationCodes({ contentCode, type, active = true }: {
       if (!signal.aborted) setList({ rows });
     } catch (error) {
       if (!signal.aborted) {
-        setList((list) => ({ ...list, loadError: getManageApiErrorMessage(error, "추첨 코드를 불러오지 못했습니다.") }));
+        setList((list) => ({ ...list, loadError: getManageApiErrorMessage(error, `${codeLabel}를 불러오지 못했습니다.`) }));
       }
     }
-  }, [contentCode]);
+  }, [contentCode, codeLabel]);
 
   const startRequest = useCallback(async (kind: "list" | "action", task: (signal: AbortSignal) => Promise<void>) => {
     if (request.current) return;
@@ -123,11 +127,12 @@ export function InvitationCodes({ contentCode, type, active = true }: {
         }
         const reason = getManageApiErrorMessage(error, "");
         setFeedback({
-          error: ["추첨 코드 요청의 결과를 확인하지 못했습니다.", reason, "추첨 코드 목록에서 반영 여부를 확인해 주세요."]
+          error: [`${codeLabel} 요청의 결과를 확인하지 못했습니다.`, reason, `${codeLabel} 목록에서 반영 여부를 확인해 주세요.`]
             .filter(Boolean).join(" "),
         });
       }
       await loadList(signal);
+      if (write && !signal.aborted) onChanged?.();
     });
   }
 
@@ -150,7 +155,7 @@ export function InvitationCodes({ contentCode, type, active = true }: {
     if (!add || request.current) return;
     const validation: Record<string, string> = {};
     const invitationCodes: InvitationCodeCreateRequest[] = add.rows.map(({ form }, index) => {
-      const { errors, name, allowedDrawCount, expiresAt } = validateCode(form, singleUse);
+      const { errors, name, allowedDrawCount, expiresAt } = validateCode(form, type);
       for (const [field, message] of Object.entries(errors)) {
         validation[add.batch ? `invitationCodes[${index}].${field}` : field] = message;
       }
@@ -162,8 +167,8 @@ export function InvitationCodes({ contentCode, type, active = true }: {
     }
     void run(() => add.batch
       ? createManageInvitationCodesBatch(contentCode, { invitationCodes })
-      : createManageInvitationCode(contentCode, invitationCodes[0]), "추첨 코드를 추가하지 못했습니다.", {
-      success: "추첨 코드를 추가했습니다.",
+      : createManageInvitationCode(contentCode, invitationCodes[0]), `${codeLabel}를 추가하지 못했습니다.`, {
+      success: `${codeLabel}를 추가했습니다.`,
       closeForm: true,
       fields: add.batch ? add.rows.flatMap((_, index) => createFields.map((field) => `invitationCodes[${index}].${field}`)) : createFields,
     });
@@ -172,14 +177,14 @@ export function InvitationCodes({ contentCode, type, active = true }: {
   function saveEdit() {
     if (!edit || request.current) return;
     const { original, form } = edit;
-    const { errors, name, allowedDrawCount, expiresAt } = validateCode(form, singleUse, original);
+    const { errors, name, allowedDrawCount, expiresAt } = validateCode(form, type, original);
     if (Object.keys(errors).length) {
       setFeedback({ fields: errors });
       return;
     }
     const payload = { name, active: form.active, allowedDrawCount, expiresAt };
-    void run(() => updateManageInvitationCode(contentCode, original.id, payload), "추첨 코드를 수정하지 못했습니다.", {
-      success: "추첨 코드를 수정했습니다.", closeForm: true, fields: editFields,
+    void run(() => updateManageInvitationCode(contentCode, original.id, payload), `${codeLabel}를 수정하지 못했습니다.`, {
+      success: `${codeLabel}를 수정했습니다.`, closeForm: true, fields: editFields,
     });
   }
 
@@ -188,6 +193,7 @@ export function InvitationCodes({ contentCode, type, active = true }: {
   const editingCodeId = rows?.some((row) => row.id === edit?.original.id) ? edit?.original.id : undefined;
   return (
     <InvitationCodeList
+      type={type}
       inviteCodes={rows ?? []}
       inviteCodesLoading={!rows && !loadError}
       inviteCodesError={loadError && (rows ? `${loadError} 마지막으로 불러온 코드를 표시하고 있습니다.` : loadError)}
@@ -211,17 +217,17 @@ export function InvitationCodes({ contentCode, type, active = true }: {
             active: current.active, expiresAt: toLocalDateTimeInput(current.expiresAt),
           },
         });
-      }, "추첨 코드를 불러오지 못했습니다.")}
+      }, `${codeLabel}를 불러오지 못했습니다.`)}
       onDelete={(row) => {
-        const confirm = singleUse ? "추첨 코드를 폐기하시겠습니까? 이 코드는 다시 발급할 수 없습니다." : "추첨 코드를 삭제하시겠습니까?";
+        const confirm = singleUse ? "추첨 코드를 폐기하시겠습니까? 이 코드는 다시 발급할 수 없습니다." : `${codeLabel}를 삭제하시겠습니까?`;
         if (request.current || !window.confirm(confirm)) return;
-        void run(() => deleteManageInvitationCode(contentCode, row.id), "추첨 코드를 폐기하지 못했습니다.", {
-          success: singleUse ? "추첨 코드를 폐기했습니다." : "추첨 코드를 삭제했습니다.",
+        void run(() => deleteManageInvitationCode(contentCode, row.id), `${codeLabel}를 폐기하지 못했습니다.`, {
+          success: singleUse ? "추첨 코드를 폐기했습니다." : `${codeLabel}를 삭제했습니다.`,
         });
       }}
       onCopy={async (row) => {
-        const url = new URL(`/draw/${encodeURIComponent(contentCode)}`, window.location.origin);
-        if (singleUse) url.hash = new URLSearchParams({ code: row.code }).toString();
+        const url = new URL(versus ? versusPath(contentCode) : `/draw/${encodeURIComponent(contentCode)}`, window.location.origin);
+        if (singleUse || versus) url.hash = new URLSearchParams({ code: row.code }).toString();
         else url.searchParams.set("code", row.code);
         try {
           await navigator.clipboard.writeText(url.href);
@@ -232,7 +238,7 @@ export function InvitationCodes({ contentCode, type, active = true }: {
         }
       }}
       addForm={add && (
-        <InvitationCodeFormCard title={add.batch ? "추첨 코드 일괄 추가" : "새 추첨 코드 추가"}
+        <InvitationCodeFormCard title={add.batch ? `${codeLabel} 일괄 추가` : `새 ${codeLabel} 추가`}
           onSave={addCodes} onCancel={() => changeEditor(null)}
           saving={pending} disabled={disabled} error={feedback.error}>
           {add.rows.map(({ key, form }, index) => {
@@ -243,7 +249,7 @@ export function InvitationCodes({ contentCode, type, active = true }: {
               : fieldErrors;
             return (
               <div key={key} className="space-y-3">
-                <InvitationCodeFields form={form} singleUse={singleUse} disabled={pending || disabled} errors={errors}
+                <InvitationCodeFields form={form} type={type} disabled={pending || disabled} errors={errors}
                   onChange={(next) => {
                     changeEditor({ ...add, rows: add.rows.map((row) => row.key === key ? { key, form: next } : row) });
                   }} />
@@ -260,12 +266,12 @@ export function InvitationCodes({ contentCode, type, active = true }: {
         </InvitationCodeFormCard>
       )}
       editForm={edit && (
-        <InvitationCodeFormCard title="추첨 코드 수정" onSave={saveEdit}
+        <InvitationCodeFormCard title={`${codeLabel} 수정`} onSave={saveEdit}
           onCancel={() => changeEditor(null)} saving={pending} disabled={disabled} error={feedback.error}
           active={{ checked: edit.form.active, onChange: (active) => {
             changeEditor({ ...edit, form: { ...edit.form, active } });
           }, error: fieldErrors.active }}>
-          <InvitationCodeFields form={edit.form} singleUse={singleUse} disabled={pending || disabled} errors={fieldErrors} isEdit
+          <InvitationCodeFields form={edit.form} type={type} disabled={pending || disabled} errors={fieldErrors} isEdit
             onChange={(form) => changeEditor({ ...edit, form })} />
         </InvitationCodeFormCard>
       )}
