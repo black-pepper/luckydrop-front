@@ -197,6 +197,7 @@ export function MessageParticipant({ content: initialContent }: {
     return (
       <>
         <CodeInputCard
+          type="MESSAGE"
           title={content.title}
           description={content.description}
           startAt={content.startAt}
@@ -204,7 +205,6 @@ export function MessageParticipant({ content: initialContent }: {
           loading={busy}
           error={error}
           initialValue={code || sharedCode}
-          messageHint="주최자가 공유한 초대 코드를 입력해 주세요."
           status={messageStatus}
           onSubmit={verify}
         />

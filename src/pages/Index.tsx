@@ -60,6 +60,7 @@ const ContentDraw = ({ contentCode }: { contentCode: string }) => {
           )}
           {contentLoadState === "ready" && state === "code" && (
             <CodeInputCard
+              type="DRAW"
               onSubmit={handleCodeSubmit}
               error={error}
               loading={loading}

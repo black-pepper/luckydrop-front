@@ -1,3 +1,4 @@
+import type { ContentType } from "@/lib/contentTypeConstants";
 import { isDigitsOnly } from "@/lib/formValidation";
 import { useId, type ReactNode } from "react";
 import { Plus, Check, Copy, Pencil, Trash2, X } from "lucide-react";
@@ -16,15 +17,16 @@ export interface InvitationCodeFormState {
   expiresAt: string;
 }
 
-export function InvitationCodeFields({ form, onChange, errors, isEdit, singleUse = false, versus = false, disabled }: {
+export function InvitationCodeFields({ form, onChange, errors, isEdit, type, disabled }: {
   form: InvitationCodeFormState;
   onChange: (form: InvitationCodeFormState) => void;
   errors?: Record<string, string>;
   isEdit?: boolean;
-  singleUse?: boolean;
-  versus?: boolean;
+  type: ContentType;
   disabled: boolean;
 }) {
+  const singleUse = type === "MESSAGE";
+  const versus = type === "VERSUS";
   const id = useId();
   const fieldError = (field: keyof InvitationCodeFormState) => errors?.[field] &&
     <p role="alert" className="text-sm text-destructive">{errors[field]}</p>;
@@ -113,7 +115,7 @@ interface CodeRow {
   active: boolean;
 }
 interface ListProps<T extends CodeRow> {
-  versus?: boolean;
+  type: ContentType;
   inviteCodes: T[];
   inviteCodesLoading?: boolean;
   inviteCodesError?: string | null;
@@ -134,7 +136,7 @@ interface ListProps<T extends CodeRow> {
   disabled?: boolean;
 }
 export function InvitationCodeList<T extends CodeRow>({
-  versus = false,
+  type,
   inviteCodes,
   inviteCodesLoading,
   inviteCodesError,
@@ -154,6 +156,7 @@ export function InvitationCodeList<T extends CodeRow>({
   onDelete,
   disabled,
 }: ListProps<T>) {
+  const versus = type === "VERSUS";
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between pb-2">

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
 import type { ManageContentResponse } from "@/api/types";
@@ -40,17 +40,19 @@ function stream() {
   };
 }
 
-function renderRoute(path: string, page: "participant" | "main" | "host" | "create") {
+function renderRoute(path: string, page: "participant" | "main" | "host" | "create" | "manage") {
   const account = { userId: "host", signal: new AbortController().signal, version: 0 };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
+        {page === "manage" && <Link to="/manage/other">다른 콘텐츠 관리</Link>}
         <Routes>
           {page === "participant" && <Route path="/vs/:contentCode" element={<Participant />}><Route path="results" element={null} /></Route>}
           <Route element={<Outlet context={{ account }} />}>
             {page === "main" && <Route path="/manage/:contentCode/screen" element={<MainScreen />} />}
             {page === "host" && <Route path="/manage/:contentCode" element={<ManageVs content={content} onUpdated={() => {}} />} />}
+            {page === "manage" && <Route path="/manage/:contentCode" element={<ManageContent />} />}
             {page === "create" && <>
               <Route path="/manage/create" element={<CreateContent />} />
               <Route path="/manage/:contentCode" element={<ManageContent />} />
@@ -319,6 +321,56 @@ describe("VS 참여", () => {
     expect(choose).toBeEnabled();
     expect(choose).toHaveAttribute("aria-pressed", "true");
     expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/vote"))).toHaveLength(1);
+  });
+
+  it("resets match drafts and votes while retaining the session chat lock and cooldown", async () => {
+    const live = stream();
+    const first = { ...participant, side: "A", voteVersion: 1 } satisfies ParticipantState;
+    const secondMatch = { ...match, matchCode: "match-two", a: "커피" };
+    const second = { ...first, revision: 2, match: secondMatch, currentMatchCode: secondMatch.matchCode };
+    const thirdMatch = { ...match, matchCode: "match-three", a: "차" };
+    const third = { ...first, revision: 3, match: thirdMatch, currentMatchCode: thirdMatch.matchCode };
+    let finishVote!: (response: Response) => void;
+    let finishChat!: (response: Response) => void;
+    const voteResponse = new Promise<Response>((resolve) => { finishVote = resolve; });
+    const chatResponse = new Promise<Response>((resolve) => { finishChat = resolve; });
+    const fetcher = vi.fn(async (path: string, _options?: RequestInit) => {
+      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: first });
+      if (path.endsWith("/state")) return ok(first);
+      if (path.endsWith("/events")) return live.response;
+      if (path.endsWith("/vote")) return voteResponse;
+      if (path.endsWith("/chats")) return chatResponse;
+      return ok(content);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    renderRoute("/vs/game", "participant");
+    await enter();
+    const chooseB = await screen.findByRole("button", { name: /선택 B 국수/ });
+    await act(async () => live.events("snapshot", first));
+    fireEvent.change(screen.getByRole("textbox", { name: "내 선택에 한마디" }), { target: { value: "첫 초안" } });
+    await act(async () => fireEvent.click(chooseB));
+    const voteSignal = fetcher.mock.calls.find(([path]) => path.endsWith("/vote"))?.[1]?.signal;
+    expect(voteSignal?.aborted).toBe(false);
+    await act(async () => live.events("state", second));
+    expect(voteSignal?.aborted).toBe(true);
+    await act(async () => finishVote(ok({ revision: 2 })));
+    expect(chooseB).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /선택 B 국수/ })).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    const draft = screen.getByRole("textbox", { name: "내 선택에 한마디" });
+    expect(draft).toHaveValue("");
+
+    fireEvent.change(draft, { target: { value: "두 번째 대결 이야기" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "전송" })));
+    await act(async () => live.events("state", third));
+    expect(screen.getByRole("button", { name: /선택 B 국수/ })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "내 선택에 한마디" })).toHaveValue("");
+    expect(screen.getByRole("button", { name: "전송 확인 중" })).toBeDisabled();
+    await act(async () => finishChat(ok({ acceptedAt: new Date().toISOString() })));
+    expect(screen.getByText("이야기를 보냈어요.")).toBeVisible();
+    expect(screen.getByRole("button", { name: /선택 B 국수/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /초 후 전송/ })).toBeDisabled();
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/chats"))).toHaveLength(1);
   });
 
   it("keeps an identical draft in a new invitation session when the old receipt arrives late", async () => {
@@ -634,6 +686,66 @@ it.each(["BALANCE", "WORLD_CUP"] as const)("keeps the %s draft when switching ho
   }
   fireEvent.click(screen.getByRole("button", { name: "취소" }));
   expect(screen.getByLabelText(field, { exact: true })).toHaveValue(config.mode === "BALANCE" ? "변경된 서버 질문" : "기존");
+});
+
+it.each(["추가", "일괄 추가", "수정"] as const)("preserves the VS invitation %s draft through management tab changes", async (action) => {
+  const live = stream();
+  const issued = { id: 1, code: "PLAYER", name: "기존 참여자", active: true };
+  const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
+    if (path === "/api/manage/contents/game") return ok(content);
+    if (path === "/api/manage/contents/other") return ok({ ...content, code: "other", title: "다른 게임" });
+    if (path.endsWith("/state")) return ok(host);
+    if (path.endsWith("/events")) return path.includes("/other/") ? stream().response : live.response;
+    if (path.endsWith("/invitation-codes/1")) return ok(issued);
+    if (path.endsWith("/invitation-codes/batch")) return ok([issued]);
+    if (path.endsWith("/invitation-codes")) return ok(options?.method === "POST" ? issued : [issued]);
+    throw new Error(path);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  renderRoute("/manage/game", "manage");
+  await waitFor(() => expect(fetcher.mock.calls.some(([path]) => path.endsWith("/events"))).toBe(true));
+  await act(async () => live.events("snapshot", host));
+  expect(fetcher.mock.calls.some(([path]) => path.includes("/invitation-codes") || path.endsWith("/config"))).toBe(false);
+
+  const selectTab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+  const open = async () => {
+    const button = await screen.findByRole("button", { name: action === "수정" ? "PLAYER 수정" : action });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    return screen.findAllByRole("textbox", { name: "닉네임 (필수)" });
+  };
+  const names = () => screen.getAllByRole("textbox", { name: "닉네임 (필수)" });
+  const fill = (fields: HTMLElement[]) => fields.forEach((input, index) => {
+    fireEvent.change(input, { target: { value: `초안 ${index + 1}` } });
+  });
+
+  selectTab("초대 코드");
+  fill(await open());
+  expect(screen.queryByRole("spinbutton", { name: "허용 횟수" })).not.toBeInTheDocument();
+  selectTab("진행");
+  expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tabpanel", { name: "초대 코드" })).not.toBeInTheDocument();
+  selectTab("초대 코드");
+  const drafts = await screen.findAllByRole("textbox", { name: "닉네임 (필수)" });
+  expect(drafts.map((field) => (field as HTMLInputElement).value))
+    .toEqual(action === "일괄 추가" ? ["초안 1", "초안 2"] : ["초안 1"]);
+
+  fireEvent.click(screen.getByRole("button", { name: "취소" }));
+  expect(screen.queryByRole("textbox", { name: "닉네임 (필수)" })).not.toBeInTheDocument();
+  const reopened = await open();
+  expect(reopened[0]).toHaveValue(action === "수정" ? issued.name : "");
+  fill(reopened);
+  fireEvent.click(screen.getByRole("button", { name: "저장" }));
+  expect(await screen.findByText(action === "수정" ? "초대 코드를 수정했습니다." : "초대 코드를 추가했습니다.")).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "닉네임 (필수)" })).not.toBeInTheDocument();
+
+  fill(await open());
+  fireEvent.click(screen.getByRole("link", { name: "다른 콘텐츠 관리" }));
+  await screen.findByRole("heading", { name: "다른 게임" });
+  expect(fetcher.mock.calls.some(([path]) => path.includes("/other/invitation-codes"))).toBe(false);
+  selectTab("초대 코드");
+  fireEvent.click(await screen.findByRole("button", { name: "추가" }));
+  expect(names()[0]).toHaveValue("");
 });
 
 it("locks on EOF and clears the participant snapshot when the state recheck confirms revocation", async () => {

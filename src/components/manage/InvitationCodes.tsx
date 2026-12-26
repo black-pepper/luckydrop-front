@@ -193,7 +193,7 @@ export function InvitationCodes({ contentCode, type, active = true, onChanged }:
   const editingCodeId = rows?.some((row) => row.id === edit?.original.id) ? edit?.original.id : undefined;
   return (
     <InvitationCodeList
-      versus={versus}
+      type={type}
       inviteCodes={rows ?? []}
       inviteCodesLoading={!rows && !loadError}
       inviteCodesError={loadError && (rows ? `${loadError} 마지막으로 불러온 코드를 표시하고 있습니다.` : loadError)}
@@ -249,7 +249,7 @@ export function InvitationCodes({ contentCode, type, active = true, onChanged }:
               : fieldErrors;
             return (
               <div key={key} className="space-y-3">
-                <InvitationCodeFields form={form} singleUse={singleUse} versus={versus} disabled={pending || disabled} errors={errors}
+                <InvitationCodeFields form={form} type={type} disabled={pending || disabled} errors={errors}
                   onChange={(next) => {
                     changeEditor({ ...add, rows: add.rows.map((row) => row.key === key ? { key, form: next } : row) });
                   }} />
@@ -271,7 +271,7 @@ export function InvitationCodes({ contentCode, type, active = true, onChanged }:
           active={{ checked: edit.form.active, onChange: (active) => {
             changeEditor({ ...edit, form: { ...edit.form, active } });
           }, error: fieldErrors.active }}>
-          <InvitationCodeFields form={edit.form} singleUse={singleUse} versus={versus} disabled={pending || disabled} errors={fieldErrors} isEdit
+          <InvitationCodeFields form={edit.form} type={type} disabled={pending || disabled} errors={fieldErrors} isEdit
             onChange={(form) => changeEditor({ ...edit, form })} />
         </InvitationCodeFormCard>
       )}
