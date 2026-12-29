@@ -64,6 +64,11 @@ test('DEV account accesses dashboard after session reuse and reload', async ({ b
     await mkdir('playwright/.auth', { recursive: true, mode: 0o700 });
     await context.storageState({ path: statePath });
     second = await browser.newContext({ baseURL, storageState: statePath });
+    await second.route('**/*', route => {
+      const request = route.request();
+      if (new URL(request.url()).origin === api && request.method() !== 'GET') return route.abort();
+      return route.continue();
+    });
     const restored = await second.newPage();
     const getUser = restored.waitForResponse(r => r.url() === `${api}/user` && r.request().method() === 'GET');
     await restored.goto('/manage');
