@@ -1,11 +1,17 @@
 import { defineConfig, devices } from '@playwright/test';
+import { appOrigin, devApi, devSupabase, proxyPath } from './e2e/dev/config';
+
+if (process.env.VITE_API_BASE_URL !== devApi || process.env.VITE_SUPABASE_URL !== devSupabase) {
+  throw new Error('DEV URL guard failed before server startup or sign-in');
+}
 
 export default defineConfig({
+  outputDir: './playwright/.auth/results',
   testDir: './e2e/dev', workers: 1, retries: 0, reporter: 'list',
-  use: { ...devices['Desktop Chrome'], baseURL: 'http://[::1]:4174', trace: 'off', video: 'off', screenshot: 'off' },
+  use: { ...devices['Desktop Chrome'], baseURL: appOrigin, trace: 'off', video: 'off', screenshot: 'off' },
   webServer: {
-    command: 'npm run dev -- --host ::1 --port 4174 --strictPort',
-    url: 'http://[::1]:4174', reuseExistingServer: false,
-    env: { E2E_EMAIL: '', E2E_PASSWORD: '' },
+    command: 'vite --config vite.e2e-dev.config.ts',
+    url: appOrigin, reuseExistingServer: false,
+    env: { E2E_EMAIL: '', E2E_PASSWORD: '', VITE_API_BASE_URL: proxyPath },
   },
 });

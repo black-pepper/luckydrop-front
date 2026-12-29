@@ -1,17 +1,16 @@
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { mkdir, rm } from 'node:fs/promises';
+import { appOrigin, devApi as api, devSupabase as supabaseUrl, proxyPath } from './config';
 
 const statePath = 'playwright/.auth/dev.json';
-const api = 'https://port-0-luckydrop-api-dev-mmj1aamw01ba1757.sel3.cloudtype.app';
-const supabaseUrl = 'https://qbmphnggbodzoycypkmu.supabase.co';
 
 test('DEV account accesses dashboard after session reuse and reload', async ({ browser, baseURL }) => {
   await rm(statePath, { force: true });
   let context;
   let second;
   try {
-    if (baseURL !== 'http://[::1]:4174' || process.env.VITE_API_BASE_URL !== api || process.env.VITE_SUPABASE_URL !== supabaseUrl) throw new Error('DEV URL guard failed before sign-in');
+    if (baseURL !== appOrigin || process.env.VITE_API_BASE_URL !== api || process.env.VITE_SUPABASE_URL !== supabaseUrl) throw new Error('DEV URL guard failed before sign-in');
     const key = process.env.VITE_SUPABASE_ANON_KEY;
     const email = process.env.E2E_EMAIL;
     const password = process.env.E2E_PASSWORD;
@@ -34,8 +33,9 @@ test('DEV account accesses dashboard after session reuse and reload', async ({ b
     await context.route('**/*', async route => {
       const request = route.request();
       const url = new URL(request.url());
-      if (url.origin === api && request.method() !== 'GET') {
-        const allowed = !body.data.profileCompleted && url.pathname === '/user' && request.method() === 'PUT' && request.postDataJSON()?.name === 'E2E테스터';
+      if (url.origin === api) return route.abort();
+      if (url.origin === appOrigin && url.pathname.startsWith(`${proxyPath}/`) && request.method() !== 'GET') {
+        const allowed = !body.data.profileCompleted && url.pathname === `${proxyPath}/user` && request.method() === 'PUT' && request.postDataJSON()?.name === 'E2E테스터';
         if (!allowed) return route.abort();
       }
       return route.continue();
@@ -66,15 +66,16 @@ test('DEV account accesses dashboard after session reuse and reload', async ({ b
     second = await browser.newContext({ baseURL, storageState: statePath });
     await second.route('**/*', route => {
       const request = route.request();
-      if (new URL(request.url()).origin === api && request.method() !== 'GET') return route.abort();
+      const url = new URL(request.url());
+      if (url.origin === api || (url.origin === appOrigin && url.pathname.startsWith(`${proxyPath}/`) && request.method() !== 'GET')) return route.abort();
       return route.continue();
     });
     const restored = await second.newPage();
-    const getUser = restored.waitForResponse(r => r.url() === `${api}/user` && r.request().method() === 'GET');
+    const getUser = restored.waitForResponse(r => r.url() === `${appOrigin}${proxyPath}/user` && r.request().method() === 'GET');
     await restored.goto('/manage');
     if (!(await getUser).ok()) throw new Error('DEV restored session GET /user failed');
     await expect(restored.getByRole('heading', { name: '내 콘텐츠' })).toBeVisible();
-    const reloadUser = restored.waitForResponse(r => r.url() === `${api}/user` && r.request().method() === 'GET');
+    const reloadUser = restored.waitForResponse(r => r.url() === `${appOrigin}${proxyPath}/user` && r.request().method() === 'GET');
     await restored.reload();
     if (!(await reloadUser).ok()) throw new Error('DEV reloaded session GET /user failed');
     await expect(restored.getByRole('heading', { name: '내 콘텐츠' })).toBeVisible();

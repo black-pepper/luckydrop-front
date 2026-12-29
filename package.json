@@ -13,7 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "test:e2e:dev": "sh -c 'trap \"rm -rf playwright/.auth test-results playwright-report\" EXIT; playwright test --config playwright.dev.config.ts'"
+    "test:e2e:dev": "sh scripts/test-e2e-dev.sh"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.29",

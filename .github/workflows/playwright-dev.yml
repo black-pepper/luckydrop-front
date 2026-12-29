@@ -1,6 +1,9 @@
 name: Playwright DEV smoke
 on:
   workflow_dispatch:
+concurrency:
+  group: luckydrop-dev-e2e-account
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -27,4 +30,4 @@ jobs:
           E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
       - if: always()
-        run: rm -rf playwright/.auth test-results playwright-report
+        run: rm -rf playwright/.auth
