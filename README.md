@@ -127,3 +127,18 @@ Install dependencies with `npm ci`, then install Chromium with `npx playwright i
 DEV runs on one machine acquire a non-blocking per-user account lock across worktrees; a second local run exits with status 73. The manual GitHub workflow serializes its runs with a concurrency group. These locks do not coordinate different machines or a local run with GitHub Actions, so avoid running those concurrently for the same account.
 
 The mocked workflow runs on pull requests without secrets. The DEV workflow is manual and restricted to trusted `develop` code; it uses the `development` environment and repository variables/secrets. Run it only after the trusted code has landed and verify the dedicated account and backend email-provider support if login or `/user` fails. Visual snapshots and live gameplay/SSE coverage are follow-up work.
+
+### Visual regression tests
+
+The visual suite covers the host create form and participant result on desktop and mobile using mock data and a fake session. It blocks unexpected external requests and never uses real credentials. CI uses the Playwright 1.66.1 Noble image pinned by digest, a fixed timezone, clock, viewports and the fonts in `e2e/visual/fonts`; remote Google Fonts are blocked. The regular mock and DEV suites remain separate.
+
+Run comparisons in the same container as CI (Docker required):
+
+```sh
+docker run --rm --ipc=host -v "$PWD:/work" -w /work \
+  -e FONTCONFIG_FILE=/work/e2e/visual/fonts.conf \
+  mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 \
+  sh -c 'npm ci && npx playwright test -c playwright.visual.config.ts'
+```
+
+For an intentional UI change, run the same command with `--update-snapshots` appended to the Playwright command, inspect all changed PNGs against the previous images and the intended design, then commit and review the baseline changes separately. Never update baselines automatically in PR checks. On a comparison failure, CI uploads only the expected, actual and diff PNGs as `visual-differences`; inspect all three before deciding whether a change is intended.

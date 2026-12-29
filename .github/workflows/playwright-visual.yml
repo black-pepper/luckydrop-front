@@ -1,0 +1,27 @@
+name: Playwright visual regression
+on:
+  pull_request:
+    branches: [develop]
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+    env:
+      FONTCONFIG_FILE: ${{ github.workspace }}/e2e/visual/fonts.conf
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npx playwright test -c playwright.visual.config.ts
+      - name: Upload visual differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-differences
+          path: |
+            test-results/**/*-expected.png
+            test-results/**/*-actual.png
+            test-results/**/*-diff.png
+          if-no-files-found: ignore
+          retention-days: 7
