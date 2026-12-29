@@ -1,6 +1,6 @@
-import { expect, test, type Page, type Response } from '@playwright/test';
+import { expect, type Page, type Response } from '@playwright/test';
 import type { Side, VersusConfig } from '../../src/api/versus';
-import { onDevPath, withLiveGame, type LiveGame, type Seat } from './live-fixture';
+import { liveTest as test, onDevPath, withLiveGame, type LiveGame, type Seat } from './live-fixture';
 import { stages } from './live-report';
 
 const hiddenChat = '숨김 처리할 이야기';
@@ -326,9 +326,9 @@ async function results(game: LiveGame, matches: Finished[], champion?: string) {
 
 test.describe.configure({ timeout: 300_000 });
 
-test('DEV World Cup', async ({ browser, baseURL }) => {
+test('DEV World Cup', async ({ browser, baseURL, registerCleanup }) => {
   const config: VersusConfig = { mode: 'WORLD_CUP', candidates };
-  await withLiveGame(browser, baseURL, config, async game => {
+  await withLiveGame(browser, baseURL, config, registerCleanup, async game => {
     await start(game);
     const semi1 = await test.step(stages.tie, async () => {
       const match = await sameMatch(game, '4강', '4강 1 / 2');
@@ -383,9 +383,9 @@ test('DEV World Cup', async ({ browser, baseURL }) => {
   });
 });
 
-test('DEV Balance', async ({ browser, baseURL }) => {
+test('DEV Balance', async ({ browser, baseURL, registerCleanup }) => {
   const config: VersusConfig = { mode: 'BALANCE', questions };
-  await withLiveGame(browser, baseURL, config, async game => {
+  await withLiveGame(browser, baseURL, config, registerCleanup, async game => {
     await start(game);
     const first = await test.step(stages.balanceTie, async () => {
       const match = await sameMatch(game, questions[0].question, '질문 1 / 2');

@@ -10,6 +10,19 @@ const contentsPath = '/api/manage/contents';
 const contentCodePattern = /^[A-Za-z0-9_-]+$/;
 const safeMethods = new Set(['GET', 'OPTIONS']);
 
+type RegisterCleanup = (cleanup: () => Promise<void>) => void;
+
+export const liveTest = test.extend<{ registerCleanup: RegisterCleanup }>({
+  registerCleanup: [async ({ browser: _browser }, useFixture) => {
+    let cleanup: (() => Promise<void>) | undefined;
+    try {
+      await useFixture(runCleanup => { cleanup = runCleanup; });
+    } finally {
+      await cleanup?.();
+    }
+  }, { timeout: 40_000 }],
+});
+
 export type Seat = { page: Page; name: string; invitation: string };
 
 export type LiveGame = {
@@ -45,7 +58,8 @@ function requireTrustedWorkflow() {
   }
 }
 
-export async function withLiveGame(browser: Browser, baseURL: string | undefined, config: VersusConfig, play: (game: LiveGame) => Promise<void>) {
+export async function withLiveGame(browser: Browser, baseURL: string | undefined, config: VersusConfig,
+  registerCleanup: RegisterCleanup, play: (game: LiveGame) => Promise<void>) {
   const title = `E2E ${config.mode} ${randomUUID()}`;
   test.info().annotations.push({ type: 'dev-run-title', description: title });
   const contexts: BrowserContext[] = [];
@@ -84,111 +98,117 @@ export async function withLiveGame(browser: Browser, baseURL: string | undefined
     const headers = { Authorization: `Bearer ${accessToken}` };
     const request = (path: string, method: 'GET' | 'DELETE') =>
       fetch(`${devApi}${path}`, { method, headers, signal: AbortSignal.timeout(10_000), redirect: 'error' });
-    // Recover a create whose response was lost before its code could be recorded.
-    if (!code) {
+    const ownedCodes = new Set<string>(code ? [code] : []);
+    let deleteFailed: boolean;
+    try {
+      // A transport retry can create another game even when the first response was lost.
       const response = await request(contentsPath, 'GET');
-      if (!response.ok) throw new Error('Could not check for a partially created game');
+      if (!response.ok) throw new Error('Could not check for partially created games');
       const body = await response.json() as { success: boolean; data: ManageContentResponse[] };
       if (!body.success || !Array.isArray(body.data)) throw new Error('Could not read owned games for cleanup');
-      const matches = body.data.filter(item => item.type === 'VERSUS' && item.title === title);
-      if (matches.length !== 1 || typeof matches[0].code !== 'string' || !contentCodePattern.test(matches[0].code)) {
-        throw new Error('Could not confirm cleanup after an ambiguous create');
+      for (const item of body.data.filter(item => item.type === 'VERSUS' && item.title === title)) {
+        if (typeof item.code !== 'string' || !contentCodePattern.test(item.code)) throw new Error('Run game has an invalid code');
+        ownedCodes.add(item.code);
       }
-      code = matches[0].code;
+      if (!ownedCodes.size) throw new Error('Could not confirm cleanup after an ambiguous create');
+    } finally {
+      const outcomes = await Promise.allSettled([...ownedCodes].map(async ownedCode => {
+        const response = await request(`${contentsPath}/${ownedCode}`, 'DELETE');
+        const body = await response.json() as { success?: boolean; data?: { code?: string } };
+        if (!response.ok || !body.success || body.data?.code !== ownedCode) throw new Error('Run game deletion was not confirmed');
+      }));
+      deleteFailed = outcomes.some(outcome => outcome.status === 'rejected');
     }
-    const path = `${contentsPath}/${code}`;
-    const response = await request(path, 'DELETE');
-    const body = await response.json() as { success?: boolean; data?: { code?: string } };
-    if (!response.ok || !body.success || body.data?.code !== code) throw new Error('Run game deletion was not confirmed');
+    if (deleteFailed) throw new Error('Run game cleanup was incomplete');
   }
 
-  try {
-    const game = await test.step(stages.auth, async () => {
-      requireTrustedWorkflow();
-      const { session, userId, profile } = await signInDev(baseURL);
-      if (!profile.profileCompleted) throw new Error('Live DEV requires the existing completed E2E profile');
-      accessToken = session.access_token;
-      const organizer = await context();
-      await guardWrites(organizer, (route, path) => {
-        const request = route.request();
-        const method = request.method();
-        if (!code && !createSent && path === contentsPath && method === 'POST') {
-          const body = request.postDataJSON();
-          if (body?.type !== 'VERSUS' || body?.title !== title || body?.detail?.mode !== config.mode) return false;
-          createSent = true;
-          return true;
-        }
-        if (!code) return false;
-        const gamePath = `${contentsPath}/${code}`;
-        return (method === 'PUT' && path === `${gamePath}/versus/config`) ||
-          (method === 'POST' && path === `${gamePath}/invitation-codes/batch`) ||
-          (method === 'POST' && path === `${gamePath}/versus/actions`) ||
-          (method === 'PATCH' && path.startsWith(`${gamePath}/versus/chats/`));
-      });
-      const host = await organizer.newPage();
-      await setDevSession(host, session);
-      const display = await context(await organizer.storageState());
-      await guardWrites(display, () => false);
-      const [main, a, b] = await Promise.all([display.newPage(), seat('E2E 참여자 A'), seat('E2E 참여자 B')]);
-      // Chromium can keep an already-open fetch stream alive while emulating offline.
-      // Cut only the main SSE transport on the offline event. Its reconnect uses the real API.
-      await main.addInitScript(origin => {
-        const fetchFromBrowser = window.fetch.bind(window);
-        let connection = new AbortController();
-        window.addEventListener('offline', () => connection.abort());
-        window.addEventListener('online', () => { connection = new AbortController(); });
-        window.fetch = (input, init) => {
-          const url = new URL(input instanceof Request ? input.url : input, location.href);
-          if (url.origin !== origin || !/^\/api\/manage\/contents\/[^/]+\/versus\/main\/events$/.test(url.pathname)) {
-            return fetchFromBrowser(input, init);
-          }
-          const original = init?.signal ?? (input instanceof Request ? input.signal : null);
-          const signal = original ? AbortSignal.any([original, connection.signal]) : connection.signal;
-          return fetchFromBrowser(input, { ...init, signal });
-        };
-      }, devApi);
-      expect(a.invitation === b.invitation).toBe(false);
-      return { host, main, a, b, userId };
-    });
-
-    await test.step(stages.seed, async () => {
-      const created = await game.host.evaluate(async ({ title, mode, userId }) => {
-        const clientPath = '/src/api/client.ts';
-        const { createManageContent }: typeof import('../../src/api/client') = await import(clientPath);
-        return createManageContent({ type: 'VERSUS', title, detail: { mode } }, { userId, signal: AbortSignal.timeout(15_000) });
-      }, { title, mode: config.mode, userId: game.userId });
-      if (created.type !== 'VERSUS' || created.title !== title ||
-          typeof created.code !== 'string' || !contentCodePattern.test(created.code)) {
-        throw new Error('Unexpected game create response');
-      }
-      code = created.code;
-      await game.host.evaluate(async ({ code, config, userId, invitations }) => {
-        const clientPath = '/src/api/client.ts';
-        const versusPath = '/src/api/versus.ts';
-        const { createManageInvitationCodesBatch }: typeof import('../../src/api/client') = await import(clientPath);
-        const { getVersusConfig, updateVersusConfig }: typeof import('../../src/api/versus') = await import(versusPath);
-        const access = { role: 'host', contentCode: code, userId } as const;
-        const signal = AbortSignal.timeout(20_000);
-        const saved = await getVersusConfig(access, signal);
-        const updated = await updateVersusConfig(access, config, saved.controlVersion, signal);
-        if (updated.mode !== config.mode || updated.controlVersion <= saved.controlVersion) throw new Error('Game configuration was not saved');
-        const issued = await createManageInvitationCodesBatch(code, { invitationCodes: invitations }, { userId, signal });
-        if (issued.length !== invitations.length || !invitations.every(item => issued.some(entry =>
-          entry.code === item.code && entry.name === item.name && entry.active))) throw new Error('Game invitations were not issued');
-      }, {
-        code, config, userId: game.userId,
-        invitations: [game.a, game.b].map(({ invitation, name }) => ({ code: invitation, name })),
-      });
-    });
-
-    if (!code) throw new Error('Game code was not recorded');
-    await play({ ...game, code, title });
-  } finally {
-    // Close streams before cleanup and confirm deletion through the account's owned-content endpoint.
+  registerCleanup(async () => {
+    // Close browser streams first. Fixture teardown has its own timeout after a test failure.
     try {
       await Promise.allSettled(contexts.map(ctx => ctx.close()));
     } finally {
       await test.step(createSent ? stages.cleanup : stages.noCleanup, cleanup);
     }
-  }
+  });
+
+  const game = await test.step(stages.auth, async () => {
+    requireTrustedWorkflow();
+    const { session, userId, profile } = await signInDev(baseURL);
+    if (!profile.profileCompleted) throw new Error('Live DEV requires the existing completed E2E profile');
+    accessToken = session.access_token;
+    const organizer = await context();
+    await guardWrites(organizer, (route, path) => {
+      const request = route.request();
+      const method = request.method();
+      if (!code && !createSent && path === contentsPath && method === 'POST') {
+        const body = request.postDataJSON();
+        if (body?.type !== 'VERSUS' || body?.title !== title || body?.detail?.mode !== config.mode) return false;
+        createSent = true;
+        return true;
+      }
+      if (!code) return false;
+      const gamePath = `${contentsPath}/${code}`;
+      return (method === 'PUT' && path === `${gamePath}/versus/config`) ||
+        (method === 'POST' && path === `${gamePath}/invitation-codes/batch`) ||
+        (method === 'POST' && path === `${gamePath}/versus/actions`) ||
+        (method === 'PATCH' && path.startsWith(`${gamePath}/versus/chats/`));
+    });
+    const host = await organizer.newPage();
+    await setDevSession(host, session);
+    const display = await context(await organizer.storageState());
+    await guardWrites(display, () => false);
+    const [main, a, b] = await Promise.all([display.newPage(), seat('E2E 참여자 A'), seat('E2E 참여자 B')]);
+    // Chromium can keep an already-open fetch stream alive while emulating offline.
+    // Cut only the main SSE transport on the offline event. Its reconnect uses the real API.
+    await main.addInitScript(origin => {
+      const fetchFromBrowser = window.fetch.bind(window);
+      let connection = new AbortController();
+      window.addEventListener('offline', () => connection.abort());
+      window.addEventListener('online', () => { connection = new AbortController(); });
+      window.fetch = (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input, location.href);
+        if (url.origin !== origin || !/^\/api\/manage\/contents\/[^/]+\/versus\/main\/events$/.test(url.pathname)) {
+          return fetchFromBrowser(input, init);
+        }
+        const original = init?.signal ?? (input instanceof Request ? input.signal : null);
+        const signal = original ? AbortSignal.any([original, connection.signal]) : connection.signal;
+        return fetchFromBrowser(input, { ...init, signal });
+      };
+    }, devApi);
+    expect(a.invitation === b.invitation).toBe(false);
+    return { host, main, a, b, userId };
+  });
+
+  await test.step(stages.seed, async () => {
+    const created = await game.host.evaluate(async ({ title, mode, userId }) => {
+      const clientPath = '/src/api/client.ts';
+      const { createManageContent }: typeof import('../../src/api/client') = await import(clientPath);
+      return createManageContent({ type: 'VERSUS', title, detail: { mode } }, { userId, signal: AbortSignal.timeout(15_000) });
+    }, { title, mode: config.mode, userId: game.userId });
+    if (created.type !== 'VERSUS' || created.title !== title ||
+        typeof created.code !== 'string' || !contentCodePattern.test(created.code)) {
+      throw new Error('Unexpected game create response');
+    }
+    code = created.code;
+    await game.host.evaluate(async ({ code, config, userId, invitations }) => {
+      const clientPath = '/src/api/client.ts';
+      const versusPath = '/src/api/versus.ts';
+      const { createManageInvitationCodesBatch }: typeof import('../../src/api/client') = await import(clientPath);
+      const { getVersusConfig, updateVersusConfig }: typeof import('../../src/api/versus') = await import(versusPath);
+      const access = { role: 'host', contentCode: code, userId } as const;
+      const signal = AbortSignal.timeout(20_000);
+      const saved = await getVersusConfig(access, signal);
+      const updated = await updateVersusConfig(access, config, saved.controlVersion, signal);
+      if (updated.mode !== config.mode || updated.controlVersion <= saved.controlVersion) throw new Error('Game configuration was not saved');
+      const issued = await createManageInvitationCodesBatch(code, { invitationCodes: invitations }, { userId, signal });
+      if (issued.length !== invitations.length || !invitations.every(item => issued.some(entry =>
+        entry.code === item.code && entry.name === item.name && entry.active))) throw new Error('Game invitations were not issued');
+    }, {
+      code, config, userId: game.userId,
+      invitations: [game.a, game.b].map(({ invitation, name }) => ({ code: invitation, name })),
+    });
+  });
+
+  if (!code) throw new Error('Game code was not recorded');
+  await play({ ...game, code, title });
 }

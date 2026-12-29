@@ -1,4 +1,4 @@
-import type { Reporter, TestCase, TestResult } from '@playwright/test/reporter';
+import type { Reporter, TestCase, TestResult, TestStep } from '@playwright/test/reporter';
 
 export const stages = {
   auth: 'Authenticate and create four isolated contexts',
@@ -26,13 +26,17 @@ const plans: Record<string, string[]> = {
   'DEV Balance': [...common, stages.balanceTie, stages.balanceNext, stages.balanceResults],
 };
 
+function scenarioSteps(steps: TestStep[]): TestStep[] {
+  return steps.flatMap(step => step.category === 'test.step' ? [step] : scenarioSteps(step.steps));
+}
+
 export default class LiveDevReporter implements Reporter {
   printsToStdio() { return true; }
 
   onTestEnd(test: TestCase, result: TestResult) {
     const plan = plans[test.title];
     if (!plan) return;
-    const steps = result.steps.filter(step => step.category === 'test.step');
+    const steps = scenarioSteps(result.steps);
     console.log(`${test.title}: ${result.status}`);
     const title = result.annotations.find(item => item.type === 'dev-run-title')?.description;
     if (title && /^E2E (WORLD_CUP|BALANCE) [0-9a-f-]{36}$/.test(title)) console.log(`  Game title: ${title}`);
