@@ -126,4 +126,9 @@ Install dependencies with `npm ci`, then install Chromium with `npx playwright i
 
 DEV runs on one machine acquire a non-blocking per-user account lock across worktrees; a second local run exits with status 73. The manual GitHub workflow serializes its runs with a concurrency group. These locks do not coordinate different machines or a local run with GitHub Actions, so avoid running those concurrently for the same account.
 
-The mocked workflow runs on pull requests without secrets. The DEV workflow is manual and restricted to trusted `develop` code; it uses the `development` environment and repository variables/secrets. Run it only after the trusted code has landed and verify the dedicated account and backend email-provider support if login or `/user` fails. Visual snapshots and live gameplay/SSE coverage are follow-up work.
+The mocked workflow runs on pull requests without secrets. The DEV workflow is manual and restricted to trusted `develop` code; it uses the `development` environment and repository variables/secrets. Select `develop` when dispatching **Playwright DEV smoke**, then choose the suite:
+
+- `smoke` runs the existing authentication check and may initialize a missing nickname.
+- `live` requires the dedicated account to already have a completed profile. It uses four isolated browser contexts per game and verifies World Cup and Balance gameplay through the DEV API and SSE. The job logs each scenario and cleanup outcome with the generated game title. A cleanup failure leaves the title available for locating the run's game. Record the workflow SHA, run link, and each outcome when validating a deployment.
+
+The live suite runs after its code lands on `develop`. Both suites use the same DEV configuration, secrets, and workflow lock.

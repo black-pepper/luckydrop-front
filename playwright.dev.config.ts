@@ -7,7 +7,7 @@ if (process.env.VITE_API_BASE_URL !== devApi || process.env.VITE_SUPABASE_URL !=
 
 export default defineConfig({
   outputDir: './playwright/.auth/results',
-  testDir: './e2e/dev', workers: 1, retries: 0, reporter: 'list',
+  testDir: './e2e/dev', testMatch: 'smoke.spec.ts', workers: 1, retries: 0, reporter: 'list',
   use: { ...devices['Desktop Chrome'], baseURL: appOrigin, trace: 'off', video: 'off', screenshot: 'off' },
   webServer: {
     command: 'npm run dev -- --host localhost --port 8081 --strictPort',
