@@ -11,7 +11,9 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:e2e:dev": "sh -c 'trap \"rm -rf playwright/.auth test-results playwright-report\" EXIT; playwright test --config playwright.dev.config.ts'"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.29",
@@ -50,6 +52,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.20",
     "@testing-library/jest-dom": "^8.0.0",
