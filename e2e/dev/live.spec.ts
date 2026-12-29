@@ -113,8 +113,9 @@ async function sameMatch(game: LiveGame, expectedTitle: string, progress: string
   await expect(exact(game.main, progress)).toBeVisible();
   const a = await camp(game.main, 'A').getByRole('heading').innerText();
   const b = await camp(game.main, 'B').getByRole('heading').innerText();
-  await expect(game.host.getByRole('heading', { name: expectedTitle, exact: true })).toBeVisible();
-  await expect(exact(game.host, progress)).toBeVisible();
+  const hostMatch = game.host.getByRole('heading', { name: expectedTitle, exact: true });
+  await expect(hostMatch).toBeVisible();
+  await expect(hostMatch.locator('..').getByText(progress, { exact: true })).toBeVisible();
   await expect(exact(game.host, '투표 진행 중')).toBeVisible();
   await expect(exact(game.main, '투표 진행 중')).toBeVisible();
   await expect(exact(game.host, `A · ${a}`)).toBeVisible();
@@ -194,7 +195,6 @@ async function checkReconnect(game: LiveGame) {
   game.main.on('framenavigated', frame => { if (frame === game.main.mainFrame()) navigations++; });
   await context.setOffline(true);
   try {
-    // If the active fetch is not cut immediately, the frontend's heartbeat deadline closes it.
     await expect(reconnecting).toBeVisible({ timeout: 35_000 });
     await vote(game.b, 'B');
     await counts(game, 2, 0);

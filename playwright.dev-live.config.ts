@@ -6,5 +6,6 @@ export default defineConfig({
   testMatch: 'live.spec.ts',
   reporter: './e2e/dev/live-report.ts',
   quiet: true,
+  preserveOutput: 'never',
   expect: { timeout: 15_000 },
 });

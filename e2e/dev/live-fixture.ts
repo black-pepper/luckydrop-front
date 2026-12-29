@@ -130,6 +130,23 @@ export async function withLiveGame(browser: Browser, baseURL: string | undefined
       const display = await context(await organizer.storageState());
       await guardWrites(display, () => false);
       const [main, a, b] = await Promise.all([display.newPage(), seat('E2E 참여자 A'), seat('E2E 참여자 B')]);
+      // Chromium can keep an already-open fetch stream alive while emulating offline.
+      // Cut only the main SSE transport on the offline event. Its reconnect uses the real API.
+      await main.addInitScript(origin => {
+        const fetchFromBrowser = window.fetch.bind(window);
+        let connection = new AbortController();
+        window.addEventListener('offline', () => connection.abort());
+        window.addEventListener('online', () => { connection = new AbortController(); });
+        window.fetch = (input, init) => {
+          const url = new URL(input instanceof Request ? input.url : input, location.href);
+          if (url.origin !== origin || !/^\/api\/manage\/contents\/[^/]+\/versus\/main\/events$/.test(url.pathname)) {
+            return fetchFromBrowser(input, init);
+          }
+          const original = init?.signal ?? (input instanceof Request ? input.signal : null);
+          const signal = original ? AbortSignal.any([original, connection.signal]) : connection.signal;
+          return fetchFromBrowser(input, { ...init, signal });
+        };
+      }, devApi);
       expect(a.invitation === b.invitation).toBe(false);
       return { host, main, a, b, userId };
     });
