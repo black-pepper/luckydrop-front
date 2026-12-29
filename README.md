@@ -117,3 +117,13 @@ PR 승인 후 워크플로가 기본·통합 브랜치인 `develop`에 병합되
 배포 작업은 기존 저장소 변수 `CLOUDFLARE_PROJECT_NAME`과 비밀 `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`으로 프로젝트 설정을 조회합니다. 운영 브랜치를 확인할 수 없거나 `manual-test`이면 업로드 전에 중단합니다. 업로드 후 Cloudflare가 반환한 환경과 브랜치 별칭이 일치해야 실행 요약에 고정 URL을 표시합니다. 현재 프로젝트의 예상 주소는 `https://manual-test.luckydrop-dev.pages.dev`입니다. 같은 별칭은 다음 성공한 수동 배포를 가리킵니다.
 
 [GitHub 수동 실행](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) · [Cloudflare 미리보기 별칭](https://developers.cloudflare.com/pages/configuration/preview-deployments/) · [Wrangler를 통한 직접 업로드](https://developers.cloudflare.com/pages/get-started/direct-upload/)
+
+## Playwright E2E
+
+Install dependencies with `npm ci`, then install Chromium with `npx playwright install --with-deps chromium` (on a machine without sudo, use `npx playwright install chromium` after installing system libraries). Run `npm run test:e2e` for isolated local mocked Chromium tests; no secrets are needed. Vitest continues to collect only `src` tests.
+
+`npm run test:e2e:dev` starts a local app at `http://localhost:8081` that calls the fixed DEV API directly with normal browser CORS. Set `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` to the repository's `DEV_VITE_API_BASE_URL`, `DEV_VITE_SUPABASE_URL`, and `DEV_VITE_SUPABASE_ANON_KEY` values; supply the dedicated account `E2E_EMAIL` and `E2E_PASSWORD` through private local environment variables or Actions Secrets. The test rejects other app, API and Supabase URLs before login and rejects secret/service-role keys. It signs in with Supabase, verifies `/user`, initializes the nickname to `E2E테스터` only if missing, and checks dashboard access in a fresh browser context after reload. Existing nicknames are preserved. Authentication state under `playwright/.auth/` is private, ignored by Git, and removed after the test; do not upload test output or authentication files as artifacts. Trace, video, and screenshots are disabled.
+
+DEV runs on one machine acquire a non-blocking per-user account lock across worktrees; a second local run exits with status 73. The manual GitHub workflow serializes its runs with a concurrency group. These locks do not coordinate different machines or a local run with GitHub Actions, so avoid running those concurrently for the same account.
+
+The mocked workflow runs on pull requests without secrets. The DEV workflow is manual and restricted to trusted `develop` code; it uses the `development` environment and repository variables/secrets. Run it only after the trusted code has landed and verify the dedicated account and backend email-provider support if login or `/user` fails. Visual snapshots and live gameplay/SSE coverage are follow-up work.
