@@ -138,7 +138,7 @@ export default function PlayMatch({
               {chatRetryIn ? `${chatRetryIn}초` : <Send aria-hidden="true" className="h-4 w-4" />}
             </Button>
           </div>
-          <p className="text-right text-xs text-muted-foreground">{body.length} / 80자 · 3초 간격</p>
+          <p className="text-right text-xs text-muted-foreground">{body.length} / 80자</p>
         </form>
       )}
       {receiptMessage && <p role="status" className="text-sm">{receiptMessage}</p>}
