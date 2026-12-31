@@ -1,10 +1,10 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Link, MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
 import type { ManageContentResponse } from "@/api/types";
-import type { HostState, MainState, Match, ParticipantState } from "@/api/versus";
+import type { Chat, HostState, MainState, Match, ParticipantState } from "@/api/versus";
 import { writeVersusSession } from "@/lib/versusSession";
 import CreateContent from "@/pages/manage/CreateContent";
 import ManageContent from "@/pages/manage/ManageContent";
@@ -34,7 +34,7 @@ function stream() {
   const body = new ReadableStream<Uint8Array>({ start(controller) { source = controller; }, cancel });
   return {
     response: new Response(body, { headers: { "Content-Type": "text/event-stream" } }),
-    events: (type: "snapshot" | "state", value: unknown) => source.enqueue(new TextEncoder().encode(`event:${type}\ndata:${JSON.stringify(value)}\n\n`)),
+    events: <T extends { revision: number }>(type: "snapshot" | "state", value: T) => source.enqueue(new TextEncoder().encode(`event:${type}\nid:${value.revision}\ndata:${JSON.stringify(value)}\n\n`)),
     end: () => source.close(),
     cancel,
   };
@@ -102,9 +102,165 @@ describe("VS 참여", () => {
     await act(async () => live.events("state", { ...participant, revision: 3, match: { ...match, phase: "CLOSED" }, finalTally: noResponses }));
     expect(screen.queryByLabelText("내 선택에 한마디")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /선택 A/ })).not.toBeInTheDocument();
-    expect(screen.getByText("응답 없음")).toBeVisible();
+    expect(screen.getByText("투표 없이 마감됐어요.")).toBeVisible();
     view.unmount();
     expect(live.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["BALANCE", "WORLD_CUP"] as const)("shows public live information independently of personal voting (%s)", async (mode) => {
+    const live = stream();
+    const state = {
+      ...participant, mode, liveTally: noResponses,
+      aLive: { count: 0, nicknames: [] }, bLive: { count: 0, nicknames: [] },
+      chatWindow: { items: [aChat], nextCursor: null, totalCount: 1 },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: state });
+      if (path.endsWith("/state")) return ok(state);
+      if (path.endsWith("/events")) return live.response;
+      return ok(content);
+    }));
+    renderRoute("/vs/game", "participant");
+    await enter();
+    await screen.findByText(aChat.body);
+    expect(screen.getByRole("img", { name: "득표율 A 0%, B 0%" })).toBeVisible();
+    const composer = screen.getByLabelText("내 선택에 한마디");
+    expect(composer).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /선택 A 참여자 0명/ }));
+    expect(within(screen.getByRole("dialog")).getByText("아직 이 선택을 고른 사람이 없어요.")).toBeVisible();
+
+    const tied = { aCount: 1, bCount: 1, aRatio: 0.5, bRatio: 0.5, noResponses: false };
+    const voting = {
+      ...state, revision: 2, side: "B" as const, voteVersion: 1, liveTally: tied,
+      aLive: { count: 1, nicknames: ["작성자"] }, bLive: { count: 1, nicknames: [state.nickname] },
+    };
+    await act(async () => live.events("snapshot", voting));
+    expect(within(screen.getByRole("dialog")).getByText("작성자")).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(composer).toBeEnabled();
+    expect(screen.getByRole("img", { name: "득표율 A 50%, B 50%" })).toBeVisible();
+    expect(within(screen.getByRole("article")).getByText("A")).toBeVisible();
+    await act(async () => live.events("state", { ...voting, revision: 3, chatEnabled: false }));
+    expect(composer).toBeDisabled();
+    await act(async () => live.events("state", { ...voting, revision: 4, status: "PAUSED" }));
+    expect(composer).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /선택 B 참여자 1명/ }));
+    await act(async () => live.events("state", {
+      ...state, revision: 5, match: { ...match, phase: "CLOSED" }, finalTally: tied,
+      liveTally: undefined, aLive: undefined, bLive: undefined,
+    }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /참여자 .*보기/ })).not.toBeInTheDocument();
+    expect(screen.getByText("동점으로 마감됐어요.")).toBeVisible();
+    expect(screen.getByText(aChat.body)).toBeVisible();
+    await act(async () => live.events("state", {
+      ...state, revision: 6, match: { ...match, matchCode: "second" }, currentMatchCode: "second",
+      chatWindow: { items: [], nextCursor: null, totalCount: 0 },
+    }));
+    expect(screen.queryByText(aChat.body)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("내 선택에 한마디")).toBeDisabled();
+  });
+
+  it("discards invalid pages and restores the previously read depth across a reconnect gap", async () => {
+    const live = stream();
+    const reconnected = stream();
+    const messages = Array.from({ length: 85 }, (_, index): Chat => ({
+      ...aChat, chatCode: `opaque-${100 - index}`, body: `메시지 ${index + 1}`,
+      // Same approval instant deliberately reverses the lexical code order.
+    }));
+    const history = (items: Chat[], cursor: string | null = null) => {
+      const offset = cursor ? items.findIndex(({ chatCode }) => chatCode === cursor) + 1 : 0;
+      const page = items.slice(offset, offset + 20);
+      return { items: page, nextCursor: items.length > offset + 20 ? page[19].chatCode : null };
+    };
+    const initialRows = messages.slice(0, 45).reverse();
+    const latestRows = [...messages].reverse()
+      .filter(({ body }) => body !== "메시지 6" && body !== "메시지 10")
+      .map((chat) => chat.body === "메시지 11" ? { ...chat, nickname: "새 닉네임" } : chat);
+    const makeState = (rows: Chat[], revision: number) => ({
+      ...participant, revision, chatWindow: { ...history(rows), totalCount: rows.length },
+    });
+    let current = makeState(initialRows, 10);
+    let connecting = 0;
+    let finishStale!: (response: Response) => void;
+    const staleResponse = new Promise<Response>((resolve) => { finishStale = resolve; });
+    const cursors: string[] = [];
+    let staleSignal: AbortSignal | null | undefined;
+    vi.stubGlobal("fetch", vi.fn(async (path: string, options?: RequestInit) => {
+      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: current });
+      if (path.endsWith("/state")) return ok(current);
+      if (path.endsWith("/events")) return ++connecting === 1 ? live.response : reconnected.response;
+      if (path.includes("/chats?")) {
+        expect(new Headers(options?.headers).get("X-Invitation-Code")).toBe("FIXTURE-CODE");
+        const params = new URL(path, "https://fixture.invalid").searchParams;
+        expect(params.has("side")).toBe(false);
+        const cursor = params.get("cursor")!;
+        cursors.push(cursor);
+        if (cursors.length === 2) {
+          staleSignal = options?.signal;
+          return staleResponse;
+        }
+        return ok({ ...history(current.revision === 10 ? initialRows : latestRows, cursor), revision: current.revision });
+      }
+      return ok(content);
+    }));
+    renderRoute("/vs/game", "participant");
+    await enter();
+    const log = await screen.findByRole("log");
+    const older = () => screen.getByRole("button", { name: "이전 이야기 보기" });
+    await act(async () => live.events("snapshot", current));
+    fireEvent.click(older());
+    await within(log).findByText("메시지 6", { exact: true });
+    expect(within(log).getAllByRole("article")).toHaveLength(40);
+    fireEvent.click(older());
+    expect(staleSignal?.aborted).toBe(false);
+
+    current = makeState(latestRows, 11);
+    await act(async () => live.end());
+    expect(screen.getByText("다시 연결하는 중")).toBeVisible();
+    expect(screen.getByLabelText("내 선택에 한마디")).toBeDisabled();
+    await waitFor(() => expect(connecting).toBe(2), { timeout: 2500 });
+    await act(async () => reconnected.events("snapshot", current));
+    expect(staleSignal?.aborted).toBe(true);
+    await act(async () => finishStale(ok({ ...history(initialRows, cursors[1]), revision: 10 })));
+    await within(log).findByText("새 닉네임");
+    expect(within(log).queryByText("메시지 6", { exact: true })).not.toBeInTheDocument();
+    expect(within(log).queryByText("메시지 10", { exact: true })).not.toBeInTheDocument();
+    expect(within(log).getAllByRole("article").map((row) => row.querySelector("p")?.textContent))
+      .toEqual([...latestRows].reverse().map(({ body }) => body));
+    expect(cursors[2]).toBe(current.chatWindow.nextCursor);
+    expect(screen.queryByRole("button", { name: "이전 이야기 보기" })).not.toBeInTheDocument();
+  });
+
+  it("restarts from fresh state on a page revision mismatch and drops all data on a denied history request", async () => {
+    const live = stream();
+    const state = { ...participant, chatWindow: { items: [aChat], nextCursor: "first", totalCount: 3 } };
+    const newer = { ...state, revision: 2, chatWindow: { ...state.chatWindow, nextCursor: "second" } };
+    const stale = { ...aChat, chatCode: "stale", body: "숨긴 이야기" };
+    const updated = { ...aChat, chatCode: "older", body: "다시 받은 이야기" };
+    let stateReads = 0;
+    const fetcher = vi.fn(async (path: string) => {
+      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: state });
+      if (path.endsWith("/state")) return ok(++stateReads === 1 ? state : newer);
+      if (path.endsWith("/events")) return live.response;
+      if (path.endsWith("cursor=first")) return ok({ items: [stale], revision: 2, nextCursor: null });
+      if (path.endsWith("cursor=second")) return ok({ items: [updated], revision: 2, nextCursor: "last" });
+      if (path.endsWith("cursor=last")) return Response.json({ success: false, errorCode: "CODE_INACTIVE" }, { status: 403 });
+      return ok(content);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    renderRoute("/vs/game", "participant");
+    await enter();
+    await screen.findByRole("log");
+    await act(async () => live.events("snapshot", state));
+    fireEvent.click(screen.getByRole("button", { name: "이전 이야기 보기" }));
+    expect(await screen.findByText(updated.body)).toBeVisible();
+    expect(screen.queryByText(stale.body)).not.toBeInTheDocument();
+    expect(stateReads).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: "이전 이야기 보기" }));
+    await screen.findByLabelText("초대 코드", { exact: true });
+    expect(screen.queryByRole("log")).not.toBeInTheDocument();
+    expect(sessionStorage.getItem("luckydrop:versus:game")).toBeNull();
   });
 
   it("looks up an approval receipt when the chat POST response is lost and sends only one POST", async () => {
@@ -323,7 +479,7 @@ describe("VS 참여", () => {
     expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/vote"))).toHaveLength(1);
   });
 
-  it("resets match drafts and votes while retaining the session chat lock and cooldown", async () => {
+  it("aborts old match operations, resets the draft and checks the session receipt before sending again", async () => {
     const live = stream();
     const first = { ...participant, side: "A", voteVersion: 1 } satisfies ParticipantState;
     const secondMatch = { ...match, matchCode: "match-two", a: "커피" };
@@ -332,14 +488,17 @@ describe("VS 참여", () => {
     const third = { ...first, revision: 3, match: thirdMatch, currentMatchCode: thirdMatch.matchCode };
     let finishVote!: (response: Response) => void;
     let finishChat!: (response: Response) => void;
+    let finishReceipt!: (response: Response) => void;
     const voteResponse = new Promise<Response>((resolve) => { finishVote = resolve; });
     const chatResponse = new Promise<Response>((resolve) => { finishChat = resolve; });
+    const receiptResponse = new Promise<Response>((resolve) => { finishReceipt = resolve; });
     const fetcher = vi.fn(async (path: string, _options?: RequestInit) => {
       if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: first });
       if (path.endsWith("/state")) return ok(first);
       if (path.endsWith("/events")) return live.response;
       if (path.endsWith("/vote")) return voteResponse;
       if (path.endsWith("/chats")) return chatResponse;
+      if (path.includes("/receipts/")) return receiptResponse;
       return ok(content);
     });
     vi.stubGlobal("fetch", fetcher);
@@ -362,12 +521,15 @@ describe("VS 참여", () => {
 
     fireEvent.change(draft, { target: { value: "두 번째 대결 이야기" } });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "전송" })));
+    const chatSignal = fetcher.mock.calls.find(([path]) => path.endsWith("/chats"))?.[1]?.signal;
     await act(async () => live.events("state", third));
+    expect(chatSignal?.aborted).toBe(true);
     expect(screen.getByRole("button", { name: /선택 B 국수/ })).toBeDisabled();
     expect(screen.getByRole("textbox", { name: "내 선택에 한마디" })).toHaveValue("");
     expect(screen.getByRole("button", { name: "전송 확인 중" })).toBeDisabled();
     await act(async () => finishChat(ok({ acceptedAt: new Date().toISOString() })));
-    expect(screen.getByText("이야기를 보냈어요.")).toBeVisible();
+    expect(screen.queryByText("이야기를 보냈어요.")).not.toBeInTheDocument();
+    await act(async () => finishReceipt(ok({ accepted: true })));
     expect(screen.getByRole("button", { name: /선택 B 국수/ })).toBeEnabled();
     expect(screen.getByRole("button", { name: /초 후 전송/ })).toBeDisabled();
     expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/chats"))).toHaveLength(1);
