@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Link, MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
 import type { ManageContentResponse } from "@/api/types";
 import type { Chat, HostState, MainState, Match, ParticipantState } from "@/api/versus";
 import { writeVersusSession } from "@/lib/versusSession";
+import Index from "@/pages/Index";
 import CreateContent from "@/pages/manage/CreateContent";
 import ManageContent from "@/pages/manage/ManageContent";
 import MainScreen from "./MainScreen";
@@ -26,6 +27,7 @@ const host: HostState = { ...base, schedule: [match], controlVersion: 4, moderat
 const aChat = { chatCode: "chat-one", nickname: "참여자", side: "A", body: "채팅입니다", createdAt: "2026-12-23T00:00:00Z" } as const;
 const main: MainState = { ...base, match, aLive: { count: 1, nicknames: ["참여자"] }, bLive: { count: 0, nicknames: [] }, aRecentChats: [aChat], bRecentChats: [] };
 const noResponses = { aCount: 0, bCount: 0, aRatio: null, bRatio: null, noResponses: true };
+const verifyPath = "/api/contents/game/versus/verify";
 const ok = (data: unknown) => Response.json({ success: true, data });
 
 function stream() {
@@ -47,7 +49,14 @@ function renderRoute(path: string, page: "participant" | "main" | "host" | "crea
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         {page === "manage" && <Link to="/manage/other">다른 콘텐츠 관리</Link>}
+        {page === "participant" && <>
+          <Link to="/away">다른 페이지</Link>
+          <Link to="#code=restored">초대 링크 열기</Link>
+          <CurrentFragment />
+        </>}
         <Routes>
+          {page === "participant" && <Route path="/draw/:contentCode" element={<Index />} />}
+          {page === "participant" && <Route path="/away" element={<h1>다른 페이지</h1>} />}
           {page === "participant" && <Route path="/vs/:contentCode" element={<Participant />}><Route path="results" element={null} /></Route>}
           <Route element={<Outlet context={{ account }} />}>
             {page === "main" && <Route path="/manage/:contentCode/screen" element={<MainScreen />} />}
@@ -62,6 +71,10 @@ function renderRoute(path: string, page: "participant" | "main" | "host" | "crea
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+function CurrentFragment() {
+  return <output aria-label="현재 링크 조각">{useLocation().hash}</output>;
 }
 
 async function enter() {
@@ -79,7 +92,7 @@ describe("VS 참여", () => {
   it("requires the first snapshot, takes a same-code vote from the server, and locks input upon closure", async () => {
     const live = stream();
     const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
-      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: participant });
+      if (path === verifyPath) return ok({ type: "VERSUS", detail: participant });
       if (path.endsWith("/state")) {
         expect(new Headers(options?.headers).get("X-Invitation-Code")).toBe("FIXTURE-CODE");
         return ok(participant);
@@ -115,7 +128,7 @@ describe("VS 참여", () => {
       chatWindow: { items: [aChat], nextCursor: null, totalCount: 1 },
     };
     vi.stubGlobal("fetch", vi.fn(async (path: string) => {
-      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: state });
+      if (path === verifyPath) return ok({ type: "VERSUS", detail: state });
       if (path.endsWith("/state")) return ok(state);
       if (path.endsWith("/events")) return live.response;
       return ok(content);
@@ -187,7 +200,7 @@ describe("VS 참여", () => {
     const cursors: string[] = [];
     let staleSignal: AbortSignal | null | undefined;
     vi.stubGlobal("fetch", vi.fn(async (path: string, options?: RequestInit) => {
-      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: current });
+      if (path === verifyPath) return ok({ type: "VERSUS", detail: current });
       if (path.endsWith("/state")) return ok(current);
       if (path.endsWith("/events")) return ++connecting === 1 ? live.response : reconnected.response;
       if (path.includes("/chats?")) {
@@ -240,7 +253,7 @@ describe("VS 참여", () => {
     const updated = { ...aChat, chatCode: "older", body: "다시 받은 이야기" };
     let stateReads = 0;
     const fetcher = vi.fn(async (path: string) => {
-      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: state });
+      if (path === verifyPath) return ok({ type: "VERSUS", detail: state });
       if (path.endsWith("/state")) return ok(++stateReads === 1 ? state : newer);
       if (path.endsWith("/events")) return live.response;
       if (path.endsWith("cursor=first")) return ok({ items: [stale], revision: 2, nextCursor: null });
@@ -268,7 +281,7 @@ describe("VS 참여", () => {
     const voted = { ...participant, side: "A", voteVersion: 1 };
     let requestId = "";
     const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
-      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: participant });
+      if (path === verifyPath) return ok({ type: "VERSUS", detail: participant });
       if (path.endsWith("/state")) return ok(voted);
       if (path.endsWith("/events")) return live.response;
       if (path.endsWith("/chats")) {
@@ -301,7 +314,7 @@ describe("VS 참여", () => {
     const live = stream();
     let latest = { ...participant, status: "READY", match: undefined } satisfies ParticipantState;
     const fetcher = vi.fn(async (path: string) => {
-      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: latest });
+      if (path === verifyPath) return ok({ type: "VERSUS", detail: latest });
       if (path.endsWith("/state")) return ok(latest);
       if (path.endsWith("/events")) return latest.lobbyOpen
         ? live.response
@@ -334,7 +347,7 @@ describe("VS 참여", () => {
     const pending = new Promise<Response>((resolve, reject) => { finishVote = resolve; loseVote = reject; });
     const stateResponse = new Promise<Response>((resolve) => { finishState = resolve; });
     const fetcher = vi.fn(async (path: string) => {
-      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: voted });
+      if (path === verifyPath) return ok({ type: "VERSUS", detail: voted });
       if (path.endsWith("/state")) return ++stateReads === 1 ? ok(voted) : stateResponse;
       if (path.endsWith("/events")) return live.response;
       if (path.endsWith("/vote")) return pending;
@@ -379,7 +392,7 @@ describe("VS 참여", () => {
     let requestId = "";
     let chatPosts = 0;
     const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
-      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: voted });
+      if (path === verifyPath) return ok({ type: "VERSUS", detail: voted });
       if (path.endsWith("/state")) return ok(voted);
       if (path.endsWith("/events")) return live.response;
       if (path.endsWith("/chats")) {
@@ -451,7 +464,7 @@ describe("VS 참여", () => {
     let reads = 0;
     let events = 0;
     const fetcher = vi.fn(async (path: string) => {
-      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: participant });
+      if (path === verifyPath) return ok({ type: "VERSUS", detail: participant });
       if (path.endsWith("/state")) {
         if (++reads === 2) return new Promise<Response>(() => {});
         return ok(reads === 1 ? participant : voted);
@@ -493,7 +506,7 @@ describe("VS 참여", () => {
     const chatResponse = new Promise<Response>((resolve) => { finishChat = resolve; });
     const receiptResponse = new Promise<Response>((resolve) => { finishReceipt = resolve; });
     const fetcher = vi.fn(async (path: string, _options?: RequestInit) => {
-      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: first });
+      if (path === verifyPath) return ok({ type: "VERSUS", detail: first });
       if (path.endsWith("/state")) return ok(first);
       if (path.endsWith("/events")) return live.response;
       if (path.endsWith("/vote")) return voteResponse;
@@ -543,7 +556,7 @@ describe("VS 참여", () => {
     const receipt = new Promise<Response>((resolve) => { resolveReceipt = resolve; });
     let receiptSignal: AbortSignal | null | undefined;
     vi.stubGlobal("fetch", vi.fn(async (path: string, options: RequestInit) => {
-      if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: voted });
+      if (path === verifyPath) return ok({ type: "VERSUS", detail: voted });
       if (path.endsWith("/state")) return ok(voted);
       if (path.endsWith("/events")) {
         return new Headers(options.headers).get("X-Invitation-Code") === "FIXTURE-CODE"
@@ -578,15 +591,176 @@ describe("VS 참여", () => {
     expect(sessionStorage.getItem("luckydrop:versus:game")).toContain("NEW-CODE");
   });
 
-  it("strips the invite fragment and waits for explicit submission after disclosure", async () => {
-    writeVersusSession(content.code, { code: "OLD" });
-    const fetcher = vi.fn(async () => ok(content));
+  it.each([
+    "/vs/game#code=from-link",
+    "/draw/game#code=from-link",
+    "/draw/game?code=from-link",
+  ])("strips the invite fragment and waits for explicit submission after disclosure from %s", async (path) => {
+    writeVersusSession(content.code, { code: "FROM-LINK", chatRequestId: "old-request" });
+    const ready = { ...participant, status: "READY", lobbyOpen: false };
+    const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+      if (url === "/api/contents/game") return ok(content);
+      if (url === verifyPath) {
+        expect(options?.method).toBe("POST");
+        expect(JSON.parse(String(options?.body))).toEqual({ invitationCode: "FROM-LINK" });
+        const headers = new Headers(options?.headers);
+        expect(headers.has("Authorization")).toBe(false);
+        expect(headers.has("X-Invitation-Code")).toBe(false);
+        return ok({ type: "VERSUS", detail: ready });
+      }
+      if (url === "/api/contents/game/versus/state") {
+        expect(new Headers(options?.headers).get("X-Invitation-Code")).toBe("FROM-LINK");
+        return ok(ready);
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
     vi.stubGlobal("fetch", fetcher);
-    renderRoute("/vs/game#code=FROM-LINK", "participant");
-    expect(await screen.findByLabelText("초대 코드", { exact: true })).toHaveValue("FROM-LINK");
-    expect(screen.getByText("라이브 게임", { exact: true })).toBeVisible();
-    await waitFor(() => expect(sessionStorage.getItem("luckydrop:versus:game")).toBeNull());
-    expect(fetcher.mock.calls).toHaveLength(1);
+    renderRoute(path, "participant");
+    expect(await screen.findByLabelText("초대 코드", { exact: true })).toHaveValue("from-link");
+    await waitFor(() => expect(screen.getByLabelText("현재 링크 조각")).toBeEmptyDOMElement());
+    expect(screen.getByText(/주최자가 지정한 닉네임을 사용해요/)).toBeVisible();
+    expect(screen.getByText(/참여자는 채팅을 볼 수 있어요/)).toBeVisible();
+    expect(screen.getByText("채팅에 개인정보를 남기지 마세요.")).toBeVisible();
+    expect(sessionStorage.getItem("luckydrop:versus:game")).toBeNull();
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["/api/contents/game"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "코드 확인" }));
+    expect(await screen.findByText("대기실이 열리기를 기다려요")).toBeVisible();
+    expect(sessionStorage.getItem("luckydrop:versus:game")).toContain("FROM-LINK");
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      "/api/contents/game", verifyPath, "/api/contents/game/versus/state",
+    ]);
+  });
+
+  it("cancels an in-flight restoration when an invite link supplies the same code", async () => {
+    writeVersusSession(content.code, { code: "RESTORED" });
+    let finishRestore!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { finishRestore = resolve; });
+    const fetcher = vi.fn(async (path: string, _options?: RequestInit) => path === verifyPath ? pending : ok(content));
+    vi.stubGlobal("fetch", fetcher);
+    renderRoute("/vs/game", "participant");
+    await screen.findByRole("button", { name: "확인 중..." });
+    const request = fetcher.mock.calls.find(([path]) => path === verifyPath);
+    expect(request?.[1]?.signal?.aborted).toBe(false);
+
+    fireEvent.click(screen.getByRole("link", { name: "초대 링크 열기" }));
+    await waitFor(() => expect(screen.getByLabelText("초대 코드", { exact: true })).toHaveValue("restored"));
+    expect(request?.[1]?.signal?.aborted).toBe(true);
+    await act(async () => finishRestore(ok({ type: "VERSUS", detail: participant })));
+    expect(screen.getByRole("button", { name: "코드 확인" })).toBeEnabled();
+    expect(sessionStorage.getItem("luckydrop:versus:game")).toBeNull();
+    expect(fetcher.mock.calls.map(([path]) => path)).toEqual(["/api/contents/game", verifyPath]);
+  });
+
+  it("deduplicates normalized submissions and ignores the previous response after editing the code", async () => {
+    let finishPrevious!: (response: Response) => void;
+    let previousSignal: AbortSignal | undefined;
+    const previous = new Promise<Response>((resolve) => { finishPrevious = resolve; });
+    const ready = { ...participant, nickname: "새 이름", status: "READY", lobbyOpen: false };
+    const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
+      if (path === verifyPath) {
+        if (JSON.parse(String(options?.body)).invitationCode === "FIXTURE-CODE") {
+          previousSignal = options?.signal;
+          return previous;
+        }
+        return ok({ type: "VERSUS", detail: ready });
+      }
+      if (path.endsWith("/state")) return ok(ready);
+      return ok(content);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    renderRoute("/vs/game", "participant");
+    const input = await screen.findByLabelText("초대 코드", { exact: true });
+    fireEvent.change(input, { target: { value: "fixture-code" } });
+    const form = input.closest("form")!;
+    act(() => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+    fireEvent.change(input, { target: { value: " FIXTURE-code " } });
+    fireEvent.submit(form);
+    expect(previousSignal?.aborted).toBe(false);
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/verify"))).toHaveLength(1);
+    fireEvent.change(input, { target: { value: " other_code " } });
+    expect(previousSignal?.aborted).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "코드 확인" }));
+    expect(await screen.findByText("새 이름 님")).toBeVisible();
+    await act(async () => finishPrevious(ok({ type: "VERSUS", detail: participant })));
+    expect(screen.queryByText("참여자 님")).not.toBeInTheDocument();
+    expect(sessionStorage.getItem("luckydrop:versus:game")).toContain("OTHER_CODE");
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/verify")).map(([path, options]) => [
+      path, JSON.parse(String(options?.body)),
+    ])).toEqual([
+      [verifyPath, { invitationCode: "FIXTURE-CODE" }],
+      [verifyPath, { invitationCode: "OTHER_CODE" }],
+    ]);
+  });
+
+  it("aborts verification on navigation and discards a response even if fetch resolves", async () => {
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { finish = resolve; });
+    const fetcher = vi.fn(async (path: string, _options?: RequestInit) => path === verifyPath ? pending : ok(content));
+    vi.stubGlobal("fetch", fetcher);
+    renderRoute("/vs/game", "participant");
+    await enter();
+    const request = fetcher.mock.calls.find(([path]) => path === verifyPath);
+    expect(request?.[1]?.signal?.aborted).toBe(false);
+    fireEvent.click(screen.getByRole("link", { name: "다른 페이지" }));
+    expect(await screen.findByRole("heading", { name: "다른 페이지" })).toBeVisible();
+    expect(request?.[1]?.signal?.aborted).toBe(true);
+    await act(async () => finish(ok({ type: "VERSUS", detail: participant })));
+    expect(sessionStorage.getItem("luckydrop:versus:game")).toBeNull();
+    expect(fetcher.mock.calls.map(([path]) => path)).toEqual(["/api/contents/game", verifyPath]);
+  });
+
+  it("honors Retry-After on restore and retries only on explicit submission", async () => {
+    writeVersusSession(content.code, { code: "RESTORED" });
+    const fetcher = vi.fn(async (path: string) => path === verifyPath
+      ? Response.json({ success: false, errorCode: "RATE_LIMIT_EXCEEDED", message: "요청이 많아요." },
+          { status: 429, headers: { "Retry-After": "3" } })
+      : ok(content));
+    vi.stubGlobal("fetch", fetcher);
+    vi.useFakeTimers();
+    renderRoute("/vs/game", "participant");
+    await act(async () => {});
+    expect(screen.getByRole("alert")).toHaveTextContent("3초 후 다시 시도해 주세요.");
+    const input = screen.getByLabelText("초대 코드", { exact: true });
+    fireEvent.change(input, { target: { value: "next" } });
+    fireEvent.submit(input.closest("form")!);
+    expect(screen.getByRole("button", { name: "3초 후 다시 시도" })).toBeDisabled();
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(fetcher.mock.calls.map(([path]) => path)).toEqual(["/api/contents/game", verifyPath]);
+    fireEvent.click(screen.getByRole("button", { name: "코드 확인" }));
+    expect(fetcher.mock.calls.map(([path]) => path)).toEqual(["/api/contents/game", verifyPath, verifyPath]);
+    await act(async () => {});
+  });
+
+  it.each([[404, "CODE_NOT_FOUND"], [400, "CODE_INACTIVE"], [400, "CODE_EXPIRED"], [404, "CONTENT_NOT_FOUND"], [403, "PARTICIPANT_INACTIVE"], [0, "NETWORK"]])(
+    "handles verification failure %s %s with one request",
+    async (status, errorCode) => {
+      writeVersusSession(content.code, { code: "RESTORED" });
+      const fetcher = vi.fn(async (path: string) => {
+        if (path !== verifyPath) return ok(content);
+        if (!status) throw new TypeError("Failed to fetch");
+        return Response.json({ success: false, errorCode, message: "초대 코드 오류" }, { status });
+      });
+      vi.stubGlobal("fetch", fetcher);
+      renderRoute("/vs/game/results", "participant");
+      expect(await screen.findByRole("alert")).toHaveTextContent(status ? "초대 코드 오류" : "초대 코드를 확인하지 못했어요.");
+      expect(fetcher.mock.calls.map(([path]) => path)).toEqual(["/api/contents/game", verifyPath]);
+      expect(Boolean(sessionStorage.getItem("luckydrop:versus:game"))).toBe(!status);
+    },
+  );
+
+  it("uses the shared detail error UX on the common route before verifying a link", async () => {
+    const fetcher = vi.fn(async () => Response.json({ success: false, errorCode: "RATE_LIMIT_EXCEEDED" },
+      { status: 429, headers: { "Retry-After": "4" } }));
+    vi.stubGlobal("fetch", fetcher);
+    renderRoute("/draw/game#code=from-link", "participant");
+    expect(await screen.findByText("요청이 많아 잠시 제한됐어요. 잠시 후 다시 시도해 주세요.")).toBeVisible();
+    expect(fetcher.mock.calls).toEqual([["/api/contents/game", expect.anything()]]);
   });
 });
 
@@ -914,7 +1088,7 @@ it("locks on EOF and clears the participant snapshot when the state recheck conf
   const live = stream();
   let revoked = false;
   const fetcher = vi.fn(async (path: string) => {
-    if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: participant });
+    if (path === verifyPath) return ok({ type: "VERSUS", detail: participant });
     if (path.endsWith("/events")) return live.response;
     if (path.endsWith("/state")) return revoked
       ? Response.json({ success: false, errorCode: "CODE_INACTIVE" }, { status: 403 })
@@ -943,7 +1117,7 @@ it("keeps results after the participant route revalidates the completed revision
   let finishRevalidation!: (response: Response) => void;
   const revalidation = new Promise<Response>((resolve) => { finishRevalidation = resolve; });
   const fetcher = vi.fn(async (path: string) => {
-    if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: participant });
+    if (path === verifyPath) return ok({ type: "VERSUS", detail: participant });
     if (path.endsWith("/state")) {
       stateReads += 1;
       if (stateReads === 2) return revalidation;
@@ -973,12 +1147,14 @@ it("keeps results after the participant route revalidates the completed revision
     const backLink = screen.getByRole("link", { name: "돌아가기" });
     expect(backLink).toHaveAttribute("href", "/vs/game");
     await act(async () => { window.history.back(); });
-    const resultsLink = await screen.findByRole("link", { name: "결과 보기" });
+    await waitFor(() => expect(stateReads).toBe(3));
     expect(window.location.pathname).toBe("/vs/game");
-    fireEvent.click(resultsLink);
+    await screen.findByRole("link", { name: "결과 보기" });
+    fireEvent.click(screen.getByRole("link", { name: "결과 보기" }));
     expect(await screen.findByRole("heading", { name: "게임 결과" })).toBeVisible();
     expect(stateReads).toBe(4);
     expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/events"))).toHaveLength(1);
+    expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/verify")).map(([path]) => path)).toEqual([verifyPath]);
     expect(live.cancel).toHaveBeenCalledOnce();
   } finally {
     view.unmount();
@@ -990,7 +1166,7 @@ it("restores a verified code by re-verifying before showing the participant's re
   const done = { ...participant, status: "COMPLETED" };
   writeVersusSession(content.code, { code: "RESTORED" });
   const fetcher = vi.fn(async (path: string, options?: RequestInit) => {
-    if (path.endsWith("/verify")) {
+    if (path === verifyPath) {
       expect(JSON.parse(String(options?.body))).toEqual({ invitationCode: "RESTORED" });
       return ok({ type: "VERSUS", detail: done });
     }
@@ -1010,6 +1186,7 @@ it("restores a verified code by re-verifying before showing the participant's re
   vi.stubGlobal("fetch", fetcher);
   renderRoute("/vs/game/results", "participant");
   expect(await screen.findByRole("heading", { name: "게임 결과" })).toBeVisible();
+  expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/verify")).map(([path]) => path)).toEqual([verifyPath]);
   expect(fetcher.mock.calls.some(([path]) => path.includes("/chats?"))).toBe(false);
   expect(fetcher.mock.calls.some(([path]) => path.endsWith("/events"))).toBe(false);
 });
@@ -1017,7 +1194,7 @@ it("restores a verified code by re-verifying before showing the participant's re
 it("does not register a participant stream when a verified code opens results before completion", async () => {
   writeVersusSession(content.code, { code: "RESTORED" });
   const fetcher = vi.fn(async (path: string) => {
-    if (path.endsWith("/verify")) return ok({ type: "VERSUS", detail: participant });
+    if (path === verifyPath) return ok({ type: "VERSUS", detail: participant });
     if (path.endsWith("/state")) return ok(participant);
     if (path.endsWith("/events") || path.endsWith("/results")) throw new Error(path);
     return ok(content);

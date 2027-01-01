@@ -1,4 +1,5 @@
 import { ApiError, authRequest, manageContentPath, openEventStream, participantContentPath, request } from "./client";
+import type { InvitationAccessRequest, InvitationVerifyResponse } from "./types";
 
 export type VersusMode = "BALANCE" | "WORLD_CUP";
 export type VersusStatus = "READY" | "IN_PROGRESS" | "PAUSED" | "COMPLETED";
@@ -12,6 +13,15 @@ export type VersusConfig =
 export type VersusCreateConfig = { mode: VersusMode };
 export type SavedVersusConfig = VersusConfig & { controlVersion: number };
 export type VersusInvitation = { mode: VersusMode; status: VersusStatus; lobbyOpen: boolean; nickname: string };
+
+export function verifyVersusInvitation(contentCode: string, invitationCode: string, signal: AbortSignal) {
+  return request<Extract<InvitationVerifyResponse, { type: "VERSUS" }>>(`${participantContentPath(contentCode)}/versus/verify`, {
+    cache: "no-store",
+    method: "POST",
+    body: JSON.stringify({ invitationCode } satisfies InvitationAccessRequest),
+    signal,
+  });
+}
 
 export type Match = {
   matchCode: string;
