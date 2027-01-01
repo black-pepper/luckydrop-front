@@ -88,6 +88,19 @@ it("accepts an equal-revision snapshot after EOF to re-enable play", async () =>
   expect(result.current.state?.revision).toBe(1);
 });
 
+it("keeps input locked for an older snapshot and connects when the participant stream catches up", async () => {
+  const events = fixtureStream();
+  const latest = { ...state, revision: 3, side: "B" } satisfies ParticipantState;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/events") ? events.response : Response.json({ success: true, data: latest })));
+  const { result } = renderHook(() => useVersusStream(access));
+  await waitFor(() => expect(result.current.state).toEqual(latest));
+  await act(async () => events.send("snapshot", state));
+  expect(result.current.phase).toBe("connecting");
+  expect(result.current.state).toEqual(latest);
+  await act(async () => events.send("state", latest));
+  expect(result.current.phase).toBe("connected");
+});
+
 it("times out a stalled initial state read and retries with backoff", async () => {
   vi.useFakeTimers();
   const live = fixtureStream();

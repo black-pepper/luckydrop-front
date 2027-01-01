@@ -108,7 +108,7 @@ function Joined({ access, nickname, title, mode, results, initialRequestId, save
           </div>
         )}
         {state && match && (
-          <PlayMatch key={match.matchCode} match={match} state={state}
+          <PlayMatch key={match.matchCode} access={access} stream={stream} reconnecting={phase === "reconnecting"} match={match} state={state}
             canVote={canVote} voting={voting} onVote={vote} error={voteError}
             canChat={canChat} checkingChat={checkingChat} chatInputDisabled={chatInputDisabled}
             chatRetryIn={chatRetryIn} receiptMessage={receiptMessage} onChat={chat} />
