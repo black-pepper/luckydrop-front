@@ -1,6 +1,14 @@
 name: Playwright DEV smoke
 on:
   workflow_dispatch:
+    inputs:
+      suite:
+        description: DEV suite
+        type: choice
+        options:
+          - smoke
+          - live
+        default: smoke
 concurrency:
   group: luckydrop-dev-e2e-account
   cancel-in-progress: false
@@ -18,15 +26,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: develop
+          ref: ${{ github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e:dev
+      - run: npm run test:e2e:dev -- "$DEV_SUITE"
         env:
+          DEV_SUITE: ${{ inputs.suite }}
           E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
       - if: always()
