@@ -49,7 +49,11 @@ function renderRoute(path: string, page: "participant" | "main" | "host" | "crea
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         {page === "manage" && <Link to="/manage/other">다른 콘텐츠 관리</Link>}
-        {page === "participant" && <><Link to="/away">다른 페이지</Link><CurrentFragment /></>}
+        {page === "participant" && <>
+          <Link to="/away">다른 페이지</Link>
+          <Link to="#code=restored">초대 링크 열기</Link>
+          <CurrentFragment />
+        </>}
         <Routes>
           {page === "participant" && <Route path="/draw/:contentCode" element={<Index />} />}
           {page === "participant" && <Route path="/away" element={<h1>다른 페이지</h1>} />}
@@ -587,8 +591,12 @@ describe("VS 참여", () => {
     expect(sessionStorage.getItem("luckydrop:versus:game")).toContain("NEW-CODE");
   });
 
-  it.each(["/vs/game#code=from-link", "/draw/game#code=from-link", "/draw/game?code=from-link"])("verifies the invite once from %s", async (path) => {
-    writeVersusSession(content.code, { code: "OLD" });
+  it.each([
+    "/vs/game#code=from-link",
+    "/draw/game#code=from-link",
+    "/draw/game?code=from-link",
+  ])("strips the invite fragment and waits for explicit submission after disclosure from %s", async (path) => {
+    writeVersusSession(content.code, { code: "FROM-LINK", chatRequestId: "old-request" });
     const ready = { ...participant, status: "READY", lobbyOpen: false };
     const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
       if (url === "/api/contents/game") return ok(content);
@@ -608,12 +616,40 @@ describe("VS 참여", () => {
     });
     vi.stubGlobal("fetch", fetcher);
     renderRoute(path, "participant");
+    expect(await screen.findByLabelText("초대 코드", { exact: true })).toHaveValue("from-link");
+    await waitFor(() => expect(screen.getByLabelText("현재 링크 조각")).toBeEmptyDOMElement());
+    expect(screen.getByText(/주최자가 지정한 닉네임을 사용해요/)).toBeVisible();
+    expect(screen.getByText(/참여자는 채팅을 볼 수 있어요/)).toBeVisible();
+    expect(screen.getByText("채팅에 개인정보를 남기지 마세요.")).toBeVisible();
+    expect(sessionStorage.getItem("luckydrop:versus:game")).toBeNull();
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["/api/contents/game"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "코드 확인" }));
     expect(await screen.findByText("대기실이 열리기를 기다려요")).toBeVisible();
-    expect(screen.getByLabelText("현재 링크 조각")).toBeEmptyDOMElement();
     expect(sessionStorage.getItem("luckydrop:versus:game")).toContain("FROM-LINK");
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
       "/api/contents/game", verifyPath, "/api/contents/game/versus/state",
     ]);
+  });
+
+  it("cancels an in-flight restoration when an invite link supplies the same code", async () => {
+    writeVersusSession(content.code, { code: "RESTORED" });
+    let finishRestore!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { finishRestore = resolve; });
+    const fetcher = vi.fn(async (path: string, _options?: RequestInit) => path === verifyPath ? pending : ok(content));
+    vi.stubGlobal("fetch", fetcher);
+    renderRoute("/vs/game", "participant");
+    await screen.findByRole("button", { name: "확인 중..." });
+    const request = fetcher.mock.calls.find(([path]) => path === verifyPath);
+    expect(request?.[1]?.signal?.aborted).toBe(false);
+
+    fireEvent.click(screen.getByRole("link", { name: "초대 링크 열기" }));
+    await waitFor(() => expect(screen.getByLabelText("초대 코드", { exact: true })).toHaveValue("restored"));
+    expect(request?.[1]?.signal?.aborted).toBe(true);
+    await act(async () => finishRestore(ok({ type: "VERSUS", detail: participant })));
+    expect(screen.getByRole("button", { name: "코드 확인" })).toBeEnabled();
+    expect(sessionStorage.getItem("luckydrop:versus:game")).toBeNull();
+    expect(fetcher.mock.calls.map(([path]) => path)).toEqual(["/api/contents/game", verifyPath]);
   });
 
   it("deduplicates normalized submissions and ignores the previous response after editing the code", async () => {

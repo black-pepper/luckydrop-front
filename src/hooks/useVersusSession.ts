@@ -95,15 +95,12 @@ export function useVersusSession(contentCode: string) {
       if (cancelled) return;
       if (incoming !== null) {
         restorationStarted.current = true;
+        abortVerification();
+        writeVersusSession(contentCode, null);
+        setSession(null);
+        setVerifying(false);
+        if (!isCoolingDown()) setError("");
         setInvite(incoming);
-        if (verification.current?.code !== normalizeCode(incoming)) {
-          abortVerification();
-          writeVersusSession(contentCode, null);
-          setSession(null);
-          setVerifying(false);
-          if (!isCoolingDown()) setError("");
-          void verify(incoming);
-        }
         navigate(location.pathname + location.search, { replace: true });
       } else if (!restorationStarted.current) {
         restorationStarted.current = true;

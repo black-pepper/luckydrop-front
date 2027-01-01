@@ -114,6 +114,10 @@ for (const [mode, device] of [["BALANCE", "Desktop Chrome"], ["WORLD_CUP", "iPho
       await context.route("https://fonts.googleapis.com/**", (route) => route.fulfill({ body: "", contentType: "text/css" }));
       const page = await context.newPage();
       await page.goto("/vs/game#code=READER");
+      await expect(page.getByRole("textbox", { name: "초대 코드", exact: true })).toHaveValue("READER");
+      await expect(page).toHaveURL(/\/vs\/game$/);
+      expect(api.verificationRequests).toEqual([]);
+      await page.getByRole("button", { name: "코드 확인" }).click();
       await expect(page.getByRole("button", { name: "선택 A 김밥" })).toBeEnabled();
       expect(api.verificationRequests).toEqual([`${base}/versus/verify`]);
       await expect(page.getByRole("textbox", { name: "내 선택에 한마디" })).toBeDisabled();
@@ -162,6 +166,7 @@ test("reads cross-origin Retry-After and verifies again only on explicit submiss
     await context.route("https://fonts.googleapis.com/**", (route) => route.fulfill({ body: "", contentType: "text/css" }));
     const page = await context.newPage();
     await page.goto("/vs/game#code=reader");
+    await page.getByRole("button", { name: "코드 확인" }).click();
     await expect(page.getByRole("alert")).toContainText("2초 후 다시 시도해 주세요.");
     await expect(page.getByRole("button", { name: /초 후 다시 시도/ })).toBeDisabled();
     const retry = page.getByRole("button", { name: "코드 확인" });
