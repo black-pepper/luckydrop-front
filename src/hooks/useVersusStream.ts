@@ -75,11 +75,16 @@ export function useVersusStream<A extends VersusAccess>(access: A, subscribe = t
           return;
         }
         const response = await openVersusEvents(access, activeSignal);
+        let receivedSnapshot = false;
         await readVersusEvents(response, activeSignal, ({ type, data }) => {
           if (activeSignal.aborted) return;
           const next: State = JSON.parse(data);
           if (!Number.isSafeInteger(next.revision)) throw new Error("게임 상태를 읽지 못했습니다.");
-          apply.current(next, type === "snapshot");
+          if (type === "snapshot") receivedSnapshot = true;
+          // A participant GET can advance the state while an older snapshot is in flight.
+          // Keep input locked until this stream catches up to the accepted revision.
+          const establishing = access.role === "participant" && receivedSnapshot && phase !== "connected";
+          apply.current(next, type === "snapshot" || establishing);
         });
         if (!activeSignal.aborted) throw new Error("게임 상태 연결이 종료되었습니다.");
       } catch (error) {
