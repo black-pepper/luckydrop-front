@@ -6,6 +6,7 @@ import type { ContentType } from "@/lib/contentTypeConstants";
 interface CodeInputCardProps {
   type: ContentType;
   onSubmit: (code: string) => void;
+  onCodeChange?: (code: string) => void;
   error: string | null;
   loading: boolean;
   title?: string | null;
@@ -28,7 +29,7 @@ function formatDateTime(iso: string): string {
   return `${yyyy}.${mm}.${dd} ${hh}:${min}`;
 }
 
-const CodeInputCard = ({ type, onSubmit, error, loading, title, description, startAt, endAt, initialValue = "", status, cooldownRemainingSeconds = 0, notice }: CodeInputCardProps) => {
+const CodeInputCard = ({ type, onSubmit, onCodeChange, error, loading, title, description, startAt, endAt, initialValue = "", status, cooldownRemainingSeconds = 0, notice }: CodeInputCardProps) => {
   const versus = type === "VERSUS";
   const Icon = versus ? KeyRound : type === "MESSAGE" ? Mail : Gift;
   const [code, setCode] = useState(initialValue);
@@ -68,7 +69,10 @@ const CodeInputCard = ({ type, onSubmit, error, loading, title, description, sta
             id={versus ? fieldId : undefined}
             type="text"
             value={code}
-            onChange={(e) => setCode(e.target.value)}
+            onChange={(e) => {
+              setCode(e.target.value);
+              onCodeChange?.(e.target.value);
+            }}
             placeholder="참여 코드 입력"
             maxLength={versus ? 100 : undefined}
             autoComplete={type !== "DRAW" ? "off" : undefined}

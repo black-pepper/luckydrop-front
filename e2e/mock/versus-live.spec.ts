@@ -5,8 +5,9 @@ import type { Chat, ParticipantState, VersusMode } from "../../src/api/versus";
 const base = "/api/contents/game";
 const matchCode = "dab09086-a603-48a4-a879-4f115f2889b2";
 
-async function fixture(mode: VersusMode) {
+async function fixture(mode: VersusMode, retryAfter?: number) {
   const streams = new Set<ServerResponse>();
+  const verificationRequests: string[] = [];
   const chats: Chat[] = Array.from({ length: 24 }, (_, index) => ({
     chatCode: `opaque-${index}`,
     side: "A",
@@ -37,12 +38,32 @@ async function fixture(mode: VersusMode) {
     response.write(`event:${event}\nid:${revision}\ndata:${JSON.stringify(state())}\n\n`);
   }
 
-  const server = createServer((request, response) => {
+  const server = createServer(async (request, response) => {
     response.setHeader("Access-Control-Allow-Origin", "http://[::1]:4173");
     response.setHeader("Access-Control-Allow-Headers", "content-type, x-invitation-code");
+    response.setHeader("Access-Control-Expose-Headers", "Retry-After");
     if (request.method === "OPTIONS") { response.writeHead(204).end(); return; }
     const url = new URL(request.url!, "http://localhost");
     const { pathname } = url;
+    if (pathname.endsWith("/verify")) {
+      verificationRequests.push(pathname);
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      if (pathname !== `${base}/versus/verify` || request.method !== "POST" ||
+          request.headers["x-invitation-code"] || body !== JSON.stringify({ invitationCode: "READER" })) {
+        response.writeHead(400).end(); return;
+      }
+      response.setHeader("Content-Type", "application/json");
+      if (retryAfter && verificationRequests.length === 1) {
+        response.writeHead(429, { "Retry-After": retryAfter }).end(JSON.stringify({
+          success: false, errorCode: "RATE_LIMIT_EXCEEDED", message: "요청이 많아요.",
+        }));
+        return;
+      }
+      const { status, lobbyOpen, nickname } = state();
+      response.end(JSON.stringify({ success: true, data: { type: "VERSUS", detail: { mode, status, lobbyOpen, nickname } } }));
+      return;
+    }
     if (pathname.startsWith(`${base}/versus/`) && request.headers["x-invitation-code"] !== "READER") {
       response.writeHead(403).end(); return;
     }
@@ -55,7 +76,6 @@ async function fixture(mode: VersusMode) {
     }
     let data: unknown;
     if (pathname === base) data = { type: "VERSUS", code: "game", title: "라이브 테스트" };
-    else if (pathname === `${base}/verify`) data = { type: "VERSUS", detail: state() };
     else if (pathname === `${base}/versus/state`) data = state();
     else if (pathname === `${base}/versus/matches/${matchCode}/chats` && !url.searchParams.has("side")) {
       data = { ...page(url.searchParams.get("cursor")), revision };
@@ -67,6 +87,7 @@ async function fixture(mode: VersusMode) {
   if (!address || typeof address === "string") throw new Error("Fixture server did not bind");
   return {
     url: `http://127.0.0.1:${address.port}`,
+    verificationRequests,
     publish: (body: string) => {
       chats.unshift({ ...chats[0], chatCode: `new-${++revision}`, body });
       for (const stream of streams) emit(stream, "state");
@@ -93,8 +114,12 @@ for (const [mode, device] of [["BALANCE", "Desktop Chrome"], ["WORLD_CUP", "iPho
       await context.route("https://fonts.googleapis.com/**", (route) => route.fulfill({ body: "", contentType: "text/css" }));
       const page = await context.newPage();
       await page.goto("/vs/game#code=READER");
+      await expect(page.getByRole("textbox", { name: "초대 코드", exact: true })).toHaveValue("READER");
+      await expect(page).toHaveURL(/\/vs\/game$/);
+      expect(api.verificationRequests).toEqual([]);
       await page.getByRole("button", { name: "코드 확인" }).click();
       await expect(page.getByRole("button", { name: "선택 A 김밥" })).toBeEnabled();
+      expect(api.verificationRequests).toEqual([`${base}/versus/verify`]);
       await expect(page.getByRole("textbox", { name: "내 선택에 한마디" })).toBeDisabled();
       const roster = page.getByRole("button", { name: /선택 A 참여자 1명 보기/ });
       await roster.click();
@@ -126,3 +151,32 @@ for (const [mode, device] of [["BALANCE", "Desktop Chrome"], ["WORLD_CUP", "iPho
     }
   });
 }
+
+test("reads cross-origin Retry-After and verifies again only on explicit submission", async ({ browser }) => {
+  const api = await fixture("BALANCE", 2);
+  const context = await browser.newContext({ baseURL: "http://[::1]:4173" });
+  try {
+    await context.addInitScript((url) => {
+      const fetchRequest = window.fetch.bind(window);
+      window.fetch = (input, options) => fetchRequest(
+        typeof input === "string" ? input.replace("https://api.mock.invalid", url) : input,
+        options,
+      );
+    }, api.url);
+    await context.route("https://fonts.googleapis.com/**", (route) => route.fulfill({ body: "", contentType: "text/css" }));
+    const page = await context.newPage();
+    await page.goto("/vs/game#code=reader");
+    await page.getByRole("button", { name: "코드 확인" }).click();
+    await expect(page.getByRole("alert")).toContainText("2초 후 다시 시도해 주세요.");
+    await expect(page.getByRole("button", { name: /초 후 다시 시도/ })).toBeDisabled();
+    const retry = page.getByRole("button", { name: "코드 확인" });
+    await expect(retry).toBeEnabled();
+    expect(api.verificationRequests).toEqual([`${base}/versus/verify`]);
+    await retry.click();
+    await expect(page.getByRole("button", { name: "선택 A 김밥" })).toBeEnabled();
+    expect(api.verificationRequests).toEqual([`${base}/versus/verify`, `${base}/versus/verify`]);
+  } finally {
+    await context.close();
+    api.close();
+  }
+});
