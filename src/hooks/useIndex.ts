@@ -164,6 +164,7 @@ export function useIndex(contentCode: string) {
       setError("콘텐츠 정보가 없어요. 올바른 참여 링크로 접속해 주세요.");
       return;
     }
+    if (contentLoadState !== "ready" || content?.type !== "DRAW") return;
     verifyingRef.current = true;
     setLoading(true);
     const params = getDrawParams(inputCode);

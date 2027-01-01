@@ -1,4 +1,4 @@
-import { useParams, useSearchParams, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useParams, useSearchParams, useNavigate } from "react-router-dom";
 import CodeInputCard from "@/components/draw/CodeInputCard";
 import UserInfoCard from "@/components/draw/UserInfoCard";
 import DrawBox from "@/components/draw/DrawBox";
@@ -9,9 +9,11 @@ import ContentStateCard from "@/components/draw/ContentStateCard";
 import ParticipantLayout from "@/components/participant/ParticipantLayout";
 import { useIndex } from "@/hooks/useIndex";
 import { MessageParticipant } from "@/components/message/MessageParticipant";
+import { versusPath } from "@/lib/versus";
 
 const ContentDraw = ({ contentCode }: { contentCode: string }) => {
   const [searchParams] = useSearchParams();
+  const { hash } = useLocation();
   const navigate = useNavigate();
   const initialCode = searchParams.get("code") ?? "";
   const {
@@ -42,6 +44,13 @@ const ContentDraw = ({ contentCode }: { contentCode: string }) => {
     handleViewHistory,
     handleHistoryBack,
   } = useIndex(contentCode);
+
+  if (contentLoadState === "ready" && content?.type === "VERSUS") {
+    const invite = new URLSearchParams(hash.slice(1));
+    if (!invite.has("code") && initialCode) invite.set("code", initialCode);
+    const fragment = invite.toString();
+    return <Navigate replace to={versusPath(contentCode) + (fragment ? `#${fragment}` : "")} state={{ versusTitle: content.title }} />;
+  }
 
   if (contentLoadState === "ready" && content?.type !== "DRAW") {
     return content?.type === "MESSAGE"

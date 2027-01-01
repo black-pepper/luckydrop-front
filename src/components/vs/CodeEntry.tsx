@@ -1,13 +1,14 @@
 import CodeInputCard from "@/components/draw/CodeInputCard";
 import { CONTENT_TYPE_LABEL_MAP } from "@/lib/contentTypeConstants";
 
-export default function CodeEntry({ initialCode, error, pending, seconds, title, onEnter }: {
+export default function CodeEntry({ initialCode, error, pending, seconds, title, onEnter, onCodeChange }: {
   initialCode: string;
   error: string;
   pending: boolean;
   seconds: number;
   title: string;
   onEnter: (value: string) => void;
+  onCodeChange: (value: string) => void;
 }) {
   return (
     <CodeInputCard
@@ -20,6 +21,7 @@ export default function CodeEntry({ initialCode, error, pending, seconds, title,
       loading={pending}
       cooldownRemainingSeconds={seconds}
       onSubmit={onEnter}
+      onCodeChange={onCodeChange}
       notice={
         <>
           <p>주최자가 지정한 닉네임을 사용해요. 투표 중에는 참여자와 메인 화면에서 선택지별 닉네임을 볼 수 있어요.</p>
