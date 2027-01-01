@@ -1,4 +1,5 @@
 import { ApiError, authRequest, manageContentPath, openEventStream, participantContentPath, request } from "./client";
+import type { InvitationAccessRequest, InvitationVerifyResponse } from "./types";
 
 export type VersusMode = "BALANCE" | "WORLD_CUP";
 export type VersusStatus = "READY" | "IN_PROGRESS" | "PAUSED" | "COMPLETED";
@@ -12,6 +13,15 @@ export type VersusConfig =
 export type VersusCreateConfig = { mode: VersusMode };
 export type SavedVersusConfig = VersusConfig & { controlVersion: number };
 export type VersusInvitation = { mode: VersusMode; status: VersusStatus; lobbyOpen: boolean; nickname: string };
+
+export function verifyVersusInvitation(contentCode: string, invitationCode: string, signal: AbortSignal) {
+  return request<Extract<InvitationVerifyResponse, { type: "VERSUS" }>>(`${participantContentPath(contentCode)}/versus/verify`, {
+    cache: "no-store",
+    method: "POST",
+    body: JSON.stringify({ invitationCode } satisfies InvitationAccessRequest),
+    signal,
+  });
+}
 
 export type Match = {
   matchCode: string;
@@ -57,6 +67,10 @@ export type MainState = BaseState & {
 };
 export type ParticipantState = BaseState & {
   match?: Match;
+  liveTally?: Tally;
+  aLive?: LiveSide;
+  bLive?: LiveSide;
+  chatWindow?: ChatPage & { totalCount: number };
   nickname: string;
   side: Side | null;
   voteVersion: number;
@@ -76,6 +90,7 @@ export type VersusResults = {
   champion: string | null;
 };
 type ChatPage = { items: Chat[]; nextCursor: string | null };
+export type ParticipantChatPage = ChatPage & { revision: number };
 
 export type HostAccess = { role: "host"; contentCode: string; userId: string };
 export type MainAccess = { role: "main"; contentCode: string; userId: string };
@@ -178,6 +193,12 @@ export function getVersusResultChats(access: ResultsAccess, matchCode: string, s
   const query = new URLSearchParams({ side });
   if (cursor) query.set("cursor", cursor);
   return versusRequest<ChatPage>(access, `/matches/${encodeURIComponent(matchCode)}/chats?${query}`, { signal });
+}
+
+export function getVersusLiveChats(access: ParticipantAccess, matchCode: string, cursor: string, signal: AbortSignal) {
+  const query = new URLSearchParams({ cursor });
+  return withinStateDeadline(signal, (requestSignal) =>
+    versusRequest<ParticipantChatPage>(access, `/matches/${encodeURIComponent(matchCode)}/chats?${query}`, { signal: requestSignal }));
 }
 
 export function isVersusAccessError(error: unknown) {

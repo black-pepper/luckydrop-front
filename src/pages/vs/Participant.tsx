@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { Link, useMatch, useParams } from "react-router-dom";
+import { Link, useLocation, useMatch, useParams } from "react-router-dom";
 import { ArrowLeft, Clock, Loader2, Pause, Trophy, type LucideIcon } from "lucide-react";
 import { getParticipantContentDetail } from "@/api/client";
 import type { ParticipantAccess, VersusInvitation } from "@/api/versus";
@@ -108,7 +108,7 @@ function Joined({ access, nickname, title, mode, results, initialRequestId, save
           </div>
         )}
         {state && match && (
-          <PlayMatch key={match.matchCode} match={match} state={state}
+          <PlayMatch key={match.matchCode} access={access} stream={stream} reconnecting={phase === "reconnecting"} match={match} state={state}
             canVote={canVote} voting={voting} onVote={vote} error={voteError}
             canChat={canChat} checkingChat={checkingChat} chatInputDisabled={chatInputDisabled}
             chatRetryIn={chatRetryIn} receiptMessage={receiptMessage} onChat={chat} />
@@ -131,24 +131,27 @@ function Joined({ access, nickname, title, mode, results, initialRequestId, save
 
 function ParticipantPage({ contentCode }: { contentCode: string }) {
   const results = Boolean(useMatch("/vs/:contentCode/results"));
-  const [title, setTitle] = useState("");
-  const { access, session, invite, error, verifying, seconds, enter, leave, revoke, saveChatRequestId } =
+  const { state } = useLocation();
+  const [initialTitle] = useState<string | undefined>(() => typeof state?.versusTitle === "string" ? state.versusTitle : undefined);
+  const [title, setTitle] = useState(initialTitle ?? "");
+  const { access, session, invite, error, verifying, seconds, enter, changeCode, leave, revoke, saveChatRequestId } =
     useVersusSession(contentCode);
 
   useEffect(() => {
+    if (initialTitle !== undefined) return;
     const controller = new AbortController();
     void getParticipantContentDetail(contentCode, controller.signal).then((content) => {
       if (!controller.signal.aborted && content.type === "VERSUS") setTitle(content.title);
     }, () => {});
     return () => controller.abort();
-  }, [contentCode]);
+  }, [contentCode, initialTitle]);
 
   return (
     <ParticipantLayout wide={Boolean(access)}>
       {access && session
         ? <Joined key={access.sessionId} access={access} nickname={session.detail.nickname} title={title} mode={session.detail.mode} results={results}
             initialRequestId={session.chatRequestId} saveChatRequestId={saveChatRequestId} onLeave={leave} onRevoked={revoke} />
-        : <CodeEntry key={invite} title={title} initialCode={invite} error={error} pending={verifying} seconds={seconds} onEnter={enter} />}
+        : <CodeEntry key={invite} title={title} initialCode={invite} error={error} pending={verifying} seconds={seconds} onEnter={enter} onCodeChange={changeCode} />}
     </ParticipantLayout>
   );
 }

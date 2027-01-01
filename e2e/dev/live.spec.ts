@@ -15,7 +15,8 @@ type Pair = { title: string; a: string; b: string };
 type Finished = Pair & { counts: [number, number]; winner?: Side };
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const option = (page: Page, side: Side) => page.getByRole('button', { name: new RegExp(`^선택 ${side} `) });
+const option = (page: Page, side: Side) => page.getByRole('button', { name: new RegExp(`^선택 ${side} `) })
+  .and(page.locator('button[aria-pressed]'));
 const chatInput = (page: Page) => page.getByRole('textbox', { name: '내 선택에 한마디' });
 const camp = (page: Page, side: Side) => page.getByRole('region', { name: `${side} 진영` });
 const exact = (page: Page, value: string) => page.getByText(value, { exact: true });
@@ -52,7 +53,7 @@ async function errorCode(result: Response, status: number, code: string) {
 async function verify(game: LiveGame, seat: Seat) {
   await seat.page.getByPlaceholder('참여 코드 입력').fill(seat.invitation);
   const [result] = await Promise.all([
-    response(seat.page, 'POST', `${guestApi(game)}/verify`),
+    response(seat.page, 'POST', `${guestApi(game)}/versus/verify`),
     button(seat.page, '코드 확인').click(),
   ]);
   expect(result.status()).toBe(200);
@@ -266,7 +267,11 @@ async function closeMatch(game: LiveGame, match: Pair, a: number, b: number, win
   await counts(game, a, b);
   await expect(game.main.getByText('이 선택에 함께한 사람들', { exact: false })).toHaveCount(0);
   for (const seat of [game.a, game.b]) {
-    await expect(exact(seat.page, '이번 대결 결과')).toBeVisible();
+    await expect(exact(seat.page, '투표 마감')).toBeVisible();
+    const resultText = a === 0 && b === 0 ? '투표 없이 마감됐어요.'
+      : a === b ? '동점으로 마감됐어요.' : `선택 ${a > b ? 'A' : 'B'}가 더 많은 표를 받았어요.`;
+    await expect(exact(seat.page, resultText)).toBeVisible();
+    await expect(seat.page.getByRole('button', { name: /^선택 [AB] 참여자 / })).toHaveCount(0);
     await expect(option(seat.page, 'A')).toHaveCount(0);
     await expect(option(seat.page, 'B')).toHaveCount(0);
     await expect(button(seat.page, '선택 취소')).toHaveCount(0);

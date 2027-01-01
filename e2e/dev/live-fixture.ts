@@ -81,7 +81,7 @@ export async function withLiveGame(browser: Browser, baseURL: string | undefined
       const request = route.request();
       if (request.headers().authorization) return false;
       const pathBase = `/api/contents/${code}`;
-      if (path === `${pathBase}/verify` && request.method() === 'POST') {
+      if (path === `${pathBase}/versus/verify` && request.method() === 'POST') {
         return request.postDataJSON()?.invitationCode === invitation;
       }
       const matchPath = `${pathBase}/versus/matches/`;
