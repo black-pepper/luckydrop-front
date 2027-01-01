@@ -9,7 +9,7 @@ export function getManageDestination(value: unknown) {
     if (url.origin !== window.location.origin) return undefined;
     const pathname = decodeURI(url.pathname);
     if (matchPath("/manage/login", pathname) || matchPath("/manage/profile-setup", pathname)) return undefined;
-    if (!["/manage", "/manage/:contentCode", "/manage/inquiries/:id"].some((path) => matchPath(path, pathname))) {
+    if (!["/manage", "/manage/:contentCode", "/manage/:contentCode/screen", "/manage/inquiries/:id"].some((path) => matchPath(path, pathname))) {
       return undefined;
     }
     return url.pathname + url.search + url.hash;

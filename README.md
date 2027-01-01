@@ -117,3 +117,42 @@ PR 승인 후 워크플로가 기본·통합 브랜치인 `develop`에 병합되
 배포 작업은 기존 저장소 변수 `CLOUDFLARE_PROJECT_NAME`과 비밀 `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`으로 프로젝트 설정을 조회합니다. 운영 브랜치를 확인할 수 없거나 `manual-test`이면 업로드 전에 중단합니다. 업로드 후 Cloudflare가 반환한 환경과 브랜치 별칭이 일치해야 실행 요약에 고정 URL을 표시합니다. 현재 프로젝트의 예상 주소는 `https://manual-test.luckydrop-dev.pages.dev`입니다. 같은 별칭은 다음 성공한 수동 배포를 가리킵니다.
 
 [GitHub 수동 실행](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) · [Cloudflare 미리보기 별칭](https://developers.cloudflare.com/pages/configuration/preview-deployments/) · [Wrangler를 통한 직접 업로드](https://developers.cloudflare.com/pages/get-started/direct-upload/)
+
+## Playwright E2E
+
+Install dependencies with `npm ci`, then install Chromium with `npx playwright install --with-deps chromium` (on a machine without sudo, use `npx playwright install chromium` after installing system libraries). Run `npm run test:e2e` for isolated local mocked Chromium tests; no secrets are needed. Vitest continues to collect only `src` tests.
+
+`npm run test:e2e:dev` starts a local app at `http://localhost:8081` that calls the fixed DEV API directly with normal browser CORS. Set `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` to the repository's `DEV_VITE_API_BASE_URL`, `DEV_VITE_SUPABASE_URL`, and `DEV_VITE_SUPABASE_ANON_KEY` values; supply the dedicated account `E2E_EMAIL` and `E2E_PASSWORD` through private local environment variables or Actions Secrets. The test rejects other app, API and Supabase URLs before login and rejects secret/service-role keys. It signs in with Supabase, verifies `/user`, initializes the nickname to `E2E테스터` only if missing, and checks dashboard access in a fresh browser context after reload. Existing nicknames are preserved. Authentication state under `playwright/.auth/` is private, ignored by Git, and removed after the test; do not upload test output or authentication files as artifacts. Trace, video, and screenshots are disabled.
+
+DEV runs on one machine acquire a non-blocking per-user account lock across worktrees; a second local run exits with status 73. The manual GitHub workflow serializes its runs with a concurrency group. These locks do not coordinate different machines or a local run with GitHub Actions, so avoid running those concurrently for the same account.
+
+The mocked workflow runs on pull requests without secrets. The DEV workflow is manual and restricted to trusted `develop` code; it uses the `development` environment and repository variables/secrets. Run it only after the trusted code has landed and verify the dedicated account and backend email-provider support if login or `/user` fails. Select `develop` when dispatching **Playwright DEV smoke**, then choose the suite:
+
+- `smoke` runs the existing authentication check and may initialize a missing nickname.
+- `live` requires the dedicated account to already have a completed profile. It uses four isolated browser contexts per game and verifies World Cup and Balance gameplay through the DEV API and SSE. The job logs each scenario and cleanup outcome with the generated game title. A cleanup failure leaves the title available for locating the run's game. Record the workflow SHA, run link, and each outcome when validating a deployment.
+
+The live suite runs after its code lands on `develop`. Both suites use the same DEV configuration, secrets, and workflow lock.
+
+### Visual regression tests
+
+The visual suite covers the host create form and participant result on desktop and mobile using mock data and a fake session. It blocks unexpected external requests and never uses real credentials. CI uses the Playwright 1.66.1 Noble image pinned by digest, a fixed timezone, clock, viewports and the fonts in `e2e/visual/fonts`; remote Google Fonts are blocked. The regular mock and DEV suites remain separate.
+
+Run comparisons in the same container as CI (Docker required):
+
+```sh
+docker run --rm --ipc=host -v "$PWD:/work" -w /work \
+  -e FONTCONFIG_FILE=/work/e2e/visual/fonts.conf \
+  mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 \
+  sh -c 'npm ci && npx playwright test -c playwright.visual.config.ts'
+```
+
+For an intentional UI change, run the same command with `--update-snapshots` appended to the Playwright command, inspect all changed PNGs against the previous images and the intended design, then commit and review the baseline changes separately. Never update baselines automatically in PR checks. On a comparison failure, CI uploads only the expected, actual and diff PNGs as `visual-differences`; inspect all three before deciding whether a change is intended.
+
+The result fixture uses the 🎁 glyph. The test-only `NotoEmoji-gift.ttf` contains only U+1F381 from [Noto Emoji](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/notoemoji), licensed under SIL OFL 1.1 (see `e2e/visual/fonts/NOTO-EMOJI-LICENSE.txt`). It is a monochrome outline; other emoji are outside this subset. To reproduce the font with Python and fonttools 4.60.2:
+
+```sh
+curl -fsSL 'https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/notoemoji/NotoEmoji%5Bwght%5D.ttf' -o /tmp/NotoEmoji.ttf
+# Source SHA-256: de6c18832938afc99caf132b39d6a30a19bac7f2e812e28db2535b4608d27551
+python3 -m fontTools.subset /tmp/NotoEmoji.ttf --unicodes=U+1F381 --output-file=e2e/visual/fonts/NotoEmoji-gift.ttf
+# Subset SHA-256: 9327f3397a5892c2f59b4abb1f3c571d3fbea60350e809b6842ac7f143094c33
+```

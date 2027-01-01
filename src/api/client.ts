@@ -162,12 +162,12 @@ export function getResults(params: DrawParticipantParams, signal?: AbortSignal) 
   return getDrawData<DrawResultResponse[]>("results", params, signal);
 }
 
-export async function authRequest<T>(
+async function authFetch(
   url: string,
   options?: RequestInit,
   expectedUserId?: string,
   config?: { requireSession?: boolean },
-): Promise<T> {
+): Promise<Response> {
   let sessionResult;
   try {
     sessionResult = await supabase.auth.getSession();
@@ -188,13 +188,12 @@ export async function authRequest<T>(
   }
   const token = data.session?.access_token;
 
-  const res = await fetch(`${API_BASE_URL}${url}`, {
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    ...options,
-  });
+  const headers = {
+    "Content-Type": "application/json",
+    ...Object.fromEntries(new Headers(options?.headers)),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+  const res = await fetch(`${API_BASE_URL}${url}`, { ...options, headers });
 
   if (!res.ok) {
     const body = await res.json().catch(() => null);
@@ -206,6 +205,30 @@ export async function authRequest<T>(
     throw responseError(res.status, body, res.headers.get("Retry-After"));
   }
 
+  return res;
+}
+
+export async function openEventStream(
+  url: string,
+  signal: AbortSignal,
+  credentials: { userId: string } | { invitationCode: string },
+) {
+  const headers = new Headers({ Accept: "text/event-stream" });
+  const options: RequestInit = { signal, headers, cache: "no-store" };
+  if ("userId" in credentials) return authFetch(url, options, credentials.userId, { requireSession: true });
+  headers.set("X-Invitation-Code", credentials.invitationCode);
+  const res = await fetch(`${API_BASE_URL}${url}`, options);
+  if (!res.ok) throw responseError(res.status, await res.json().catch(() => null), res.headers.get("Retry-After"));
+  return res;
+}
+
+export async function authRequest<T>(
+  url: string,
+  options?: RequestInit,
+  expectedUserId?: string,
+  config?: { requireSession?: boolean },
+): Promise<T> {
+  const res = await authFetch(url, options, expectedUserId, config);
   const json: ApiResponse<T> = await res.json();
 
   if (!json.success) {
@@ -229,47 +252,56 @@ export async function getParticipantContentDetail(
 
 // ── Manage Content API ─────────────────────────────────────────────────────
 
-export async function getManageContents(): Promise<ManageContentResponse[]> {
-  return authRequest<ManageContentResponse[]>("/api/manage/contents", { cache: "no-store" });
+export async function getManageContents(scope?: UserRequestScope): Promise<ManageContentResponse[]> {
+  return authRequest<ManageContentResponse[]>("/api/manage/contents", { cache: "no-store", ...(scope && { signal: scope.signal }) }, scope?.userId);
 }
 
 export async function createManageContent(
-  payload: ManageContentCreateRequest
+  payload: ManageContentCreateRequest,
+  scope?: UserRequestScope,
 ): Promise<ManageContentResponse> {
   return authRequest<ManageContentResponse>("/api/manage/contents", {
     method: "POST",
     body: JSON.stringify(payload),
-  });
+    ...(scope && { signal: scope.signal }),
+  }, scope?.userId);
 }
 
 export async function getManageContentDetail(
-  contentCode: string
+  contentCode: string,
+  scope?: UserRequestScope,
 ): Promise<ManageContentDetailResponse> {
   return authRequest<ManageContentDetailResponse>(
     manageContentPath(contentCode),
-    { cache: "no-store" },
+    { cache: "no-store", ...(scope && { signal: scope.signal }) },
+    scope?.userId,
   );
 }
 
 export async function updateManageContent(
   contentCode: string,
-  payload: ManageContentUpdateRequest
+  payload: ManageContentUpdateRequest,
+  scope?: UserRequestScope,
 ): Promise<ManageContentResponse> {
   return authRequest<ManageContentResponse>(
     manageContentPath(contentCode),
     {
       method: "PUT",
       body: JSON.stringify(payload),
-    }
+      ...(scope && { signal: scope.signal }),
+    },
+    scope?.userId
   );
 }
 
 export async function deleteManageContent(
-  contentCode: string
+  contentCode: string,
+  scope?: UserRequestScope,
 ): Promise<ManageContentDeleteResponse> {
   return authRequest<ManageContentDeleteResponse>(
     manageContentPath(contentCode),
-    { method: "DELETE" }
+    { method: "DELETE", ...(scope && { signal: scope.signal }) },
+    scope?.userId,
   );
 }
 
@@ -382,10 +414,11 @@ export async function deleteAllManageRewardsByContent(contentCode: string): Prom
 
 // ── Manage Invitation Code API (추첨 코드) ─────────────────────────────────
 
-export async function getManageInvitationCodesByContent(contentCode: string, signal?: AbortSignal): Promise<ManageInvitationCodeResponse[]> {
+export async function getManageInvitationCodesByContent(contentCode: string, signal?: AbortSignal, expectedUserId?: string): Promise<ManageInvitationCodeResponse[]> {
   return authRequest<ManageInvitationCodeResponse[]>(
     `${manageContentPath(contentCode)}/invitation-codes`,
     { cache: "no-store", signal },
+    expectedUserId,
   );
 }
 
@@ -402,12 +435,14 @@ export async function createManageInvitationCode(contentCode: string, payload: I
 
 export async function createManageInvitationCodesBatch(
   contentCode: string,
-  payload: InvitationCodeBatchCreateRequest
+  payload: InvitationCodeBatchCreateRequest,
+  scope?: UserRequestScope,
 ): Promise<ManageInvitationCodeResponse[]> {
   return authRequest<ManageInvitationCodeResponse[]>(`${manageContentPath(contentCode)}/invitation-codes/batch`, {
     method: "POST",
     body: JSON.stringify(payload),
-  });
+    ...(scope && { signal: scope.signal }),
+  }, scope?.userId);
 }
 
 export async function updateManageInvitationCode(

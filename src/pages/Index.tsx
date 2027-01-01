@@ -1,4 +1,4 @@
-import { useParams, useSearchParams, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useParams, useSearchParams, useNavigate } from "react-router-dom";
 import CodeInputCard from "@/components/draw/CodeInputCard";
 import UserInfoCard from "@/components/draw/UserInfoCard";
 import DrawBox from "@/components/draw/DrawBox";
@@ -6,11 +6,14 @@ import ResultCard from "@/components/draw/ResultCard";
 import RewardListCard from "@/components/draw/RewardListCard";
 import ResultHistoryList from "@/components/draw/ResultHistoryList";
 import ContentStateCard from "@/components/draw/ContentStateCard";
+import ParticipantLayout from "@/components/participant/ParticipantLayout";
 import { useIndex } from "@/hooks/useIndex";
 import { MessageParticipant } from "@/components/message/MessageParticipant";
+import { versusPath } from "@/lib/versus";
 
 const ContentDraw = ({ contentCode }: { contentCode: string }) => {
   const [searchParams] = useSearchParams();
+  const { hash } = useLocation();
   const navigate = useNavigate();
   const initialCode = searchParams.get("code") ?? "";
   const {
@@ -42,6 +45,13 @@ const ContentDraw = ({ contentCode }: { contentCode: string }) => {
     handleHistoryBack,
   } = useIndex(contentCode);
 
+  if (contentLoadState === "ready" && content?.type === "VERSUS") {
+    const invite = new URLSearchParams(hash.slice(1));
+    if (!invite.has("code") && initialCode) invite.set("code", initialCode);
+    const fragment = invite.toString();
+    return <Navigate replace to={versusPath(contentCode) + (fragment ? `#${fragment}` : "")} state={{ versusTitle: content.title }} />;
+  }
+
   if (contentLoadState === "ready" && content?.type !== "DRAW") {
     return content?.type === "MESSAGE"
       ? <MessageParticipant content={content} />
@@ -59,6 +69,7 @@ const ContentDraw = ({ contentCode }: { contentCode: string }) => {
           )}
           {contentLoadState === "ready" && state === "code" && (
             <CodeInputCard
+              type="DRAW"
               onSubmit={handleCodeSubmit}
               error={error}
               loading={loading}
@@ -123,31 +134,10 @@ const ContentDraw = ({ contentCode }: { contentCode: string }) => {
 
 const Index = () => {
   const { contentCode = "" } = useParams();
-  const navigate = useNavigate();
   return (
-    <div className="min-h-screen flex flex-col px-4">
-      {/* Decorative background */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10">
-        <div className="absolute top-10 left-10 w-32 h-32 rounded-full bg-peach/20 blur-3xl" />
-        <div className="absolute bottom-20 right-10 w-40 h-40 rounded-full bg-lavender/20 blur-3xl" />
-        <div className="absolute top-1/2 left-1/3 w-24 h-24 rounded-full bg-mint/20 blur-3xl" />
-      </div>
-
-      <div className="flex-1 flex items-center justify-center py-8">
-        <div className="w-full max-w-sm">
-          <ContentDraw key={contentCode} contentCode={contentCode} />
-        </div>
-      </div>
-
-      <footer className="py-4 text-xs text-muted-foreground">
-        <nav className="flex items-center justify-center gap-x-4">
-          <button onClick={() => navigate("/")} className="hover:text-foreground transition-colors">서비스 소개</button>
-          <button onClick={() => navigate("/policy?tab=terms")} className="hover:text-foreground transition-colors">이용약관</button>
-          <button onClick={() => navigate("/policy?tab=privacy")} className="hover:text-foreground transition-colors">개인정보처리방침</button>
-          <button onClick={() => navigate("/contact")} className="hover:text-foreground transition-colors">문의</button>
-        </nav>
-      </footer>
-    </div>
+    <ParticipantLayout>
+      <ContentDraw key={contentCode} contentCode={contentCode} />
+    </ParticipantLayout>
   );
 };
 

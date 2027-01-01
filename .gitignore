@@ -32,3 +32,8 @@ luckydrop-ui/
 # Others
 .codex
 .claude/
+
+# Playwright output and private authentication state
+playwright/.auth/
+test-results/
+playwright-report/

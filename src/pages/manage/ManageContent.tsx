@@ -1,3 +1,4 @@
+import ManageVs from "@/pages/vs/ManageVs";
 import { getManageApiErrorMessage, getManageFormErrorMessage } from "@/lib/apiError";
 import { ManagementListItem, ManagementAction, ManagementStatus } from "@/components/manage/ManagementListItem";
 import React, { useState, useEffect } from "react";
@@ -1045,6 +1046,7 @@ function ManageContentByCode({ contentCode }: { contentCode: string }) {
   if (detail?.type === "MESSAGE") {
     return <ManageLayout><MessageManagement content={detail} onUpdated={setDetail} /></ManageLayout>;
   }
+  if (detail?.type === "VERSUS") return <ManageVs content={detail} onUpdated={setDetail} />;
   if (detail?.type === "DRAW") return <RewardManagement content={detail} onUpdated={setDetail} />;
   return (
     <ManageLayout>
